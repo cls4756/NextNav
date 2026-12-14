@@ -2,63 +2,34 @@
 
 自托管的个人网站导航站。单用户管理、公开可读、开箱即用。
 
-后端 Go（单二进制，`go:embed` 内嵌前端）+ SQLite，前端 React + Tailwind。
+后端基于 Go（单二进制，`go:embed` 内嵌前端）与 SQLite，前端基于 React 与 Tailwind CSS。
 
-## 开发
+## 界面预览
 
-需要 Go 1.23+ 与 Node 22+。
+| 前台导航（浅色） | 前台导航（深色） |
+| :---: | :---: |
+| ![前台导航浅色模式](docs/screenshots/home-light.png) | ![前台导航深色模式](docs/screenshots/home-dark.png) |
 
-最省事：一条命令搞定。
+| 前台外观设置 | 管理端外观设置 |
+| :---: | :---: |
+| ![前台外观设置](docs/screenshots/home-appearance.png) | ![管理端外观设置](docs/screenshots/admin-appearance.png) |
 
-```powershell
-.\dev.ps1              # 开发模式：Go 后端 + Vite 热更新
-.\dev.ps1 build        # 构建并在单端口运行（前端内嵌进二进制）
-.\dev.ps1 test         # 跑全部测试
-```
+| 管理端概览看板 | 管理端分类管理 |
+| :---: | :---: |
+| ![管理端概览看板](docs/screenshots/admin-dashboard.png) | ![管理端分类管理](docs/screenshots/admin-categories.png) |
 
-```bash
-./dev.sh               # Git Bash / macOS / Linux 等价物
-./dev.sh build
-./dev.sh test
-```
+| 管理端链接管理 | 管理端系统设置 |
+| :---: | :---: |
+| ![管理端链接管理](docs/screenshots/admin-links.png) | ![管理端系统设置](docs/screenshots/admin-settings.png) |
 
-首次运行会自动 `npm ci`。默认后端 `:8787`、前端 `:5173`，打开 http://localhost:5173 。
-可用环境变量覆盖：`PORT`、`WEB_PORT`、`DATA_DIR`。
+## 核心特性
 
-> Windows 上 PowerShell 必须能加载 `dev.ps1`。若提示"禁止运行脚本"，用
-> `powershell -ExecutionPolicy Bypass -File .\dev.ps1` 执行一次即可。
-
-### 手动启动（调试单个进程时）
-
-```bash
-# 后端
-cd server && go run ./cmd/nextnav
-
-# 前端（另一个终端）
-cd web && npm run dev
-```
-
-## 构建
-
-```bash
-make build      # 前端构建 → 内嵌 → bin/nextnav
-make test       # Go + 前端测试
-```
-
-## 浏览器扩展
-
-`extension/` 是 Chrome / Edge / Firefox 扩展，通过 API 令牌连接自建站点，支持收藏当前页、工具栏搜索与右键收藏。
-
-```bash
-cd extension
-npm install
-npm run dev      # 启动带热更新的调试浏览器
-npm run build    # 产物在 .output/chrome-mv3
-```
-
-安装：打开 `chrome://extensions`，开启开发者模式，选择「加载已解压的扩展程序」并指向 `.output/chrome-mv3`。
-
-配置：管理端「设置 → 账户安全」生成 API 访问令牌，填入扩展设置页的服务地址与令牌后保存；保存时浏览器会申请该域名的访问权限。
+- **两级分类导航**：支持一级与二级分类组织、折叠展开、一键打开分类下全部链接。
+- **双模搜索栏**：支持站内链接即时检索与外部搜索引擎快速切换。
+- **外观与布局自定义**：内置浅色/深色主题，支持卡片排列密度、侧栏宽度、内容宽度与二级分类展示形式（堆叠/标签页）实时调整。
+- **链接与图标管理**：支持站点元数据抓取、图标本地缓存与自定义上传、批量健康状态检测与私有链接权限控制。
+- **单二进制与 PWA**：前端静态资源内嵌于 Go 二进制，支持桌面/移动端 PWA 离线访问与快捷菜单。
+- **浏览器扩展联动**：配套 Chrome / Edge / Firefox 扩展，通过 API 令牌实现工具栏搜索、右键收藏与当前页快速收录。
 
 ## 部署
 
@@ -69,10 +40,9 @@ cp .env.example .env   # 可选，调整端口与首次启动参数
 docker compose up -d --build
 ```
 
-### 预构建镜像运行（GHCR / Docker Hub）
+### 预构建镜像运行（GHCR）
 
 ```bash
-# 使用 GitHub Container Registry（稳定版镜像）
 docker run -d \
   --name nextnav \
   --restart unless-stopped \
@@ -81,11 +51,9 @@ docker run -d \
   ghcr.io/hausen1012/nextnav:latest
 ```
 
-镜像同时提供 `vX.Y.Z` 与 `X.Y` 版本标签，生产环境建议固定版本号。
+镜像提供 `vX.Y.Z` 与 `X.Y` 版本标签，生产环境建议固定版本号。
 
-数据保存在 `./data`：数据库在 `./data/db`，上传图标在 `./data/icons`。日志只写 stdout，由 Docker 日志驱动收集。
-
-反向代理与 HTTPS 不在本项目范围内；需要的话在容器前面自行加一层。
+数据保存在 `./data`：数据库位于 `./data/db`，上传图标位于 `./data/icons`。日志输出至 stdout，由 Docker 日志驱动收集；反向代理与 HTTPS 需在容器前置代理层配置。
 
 ## 环境变量
 
@@ -97,20 +65,66 @@ docker run -d \
 | `ADMIN_PASSWORD` | `admin123` | 首次启动初始化的管理员密码（至少 8 位） |
 | `IMPORT_SAMPLE_DATA` | `false` | 首次启动是否导入示例数据，设为 `true` 开启 |
 
+> `ADMIN_USERNAME` 与 `ADMIN_PASSWORD` 仅在管理员账号不存在时生效；正式部署请显式设置强密码，初始化后修改环境变量不会重置账号。
+
+## 开发与构建
+
+环境要求：Go 1.23+、Node 22+。首次运行会自动执行 `npm ci`。
+
+```powershell
+.\dev.ps1              # 开发模式：Go 后端 (:8787) + Vite 热更新 (:5173)
+.\dev.ps1 build        # 构建并在单端口运行（前端内嵌进二进制）
+.\dev.ps1 test         # 运行全部测试
+```
+
+```bash
+./dev.sh               # Git Bash / macOS / Linux 等价命令
+./dev.sh build
+./dev.sh test
+```
+
+打开 <http://localhost:5173> 即可访问，可用环境变量覆盖 `PORT`、`WEB_PORT`、`DATA_DIR`。
+
+> Windows 上若提示“禁止运行脚本”，执行 `powershell -ExecutionPolicy Bypass -File .\dev.ps1` 即可。
+
+### 手动启动与 Makefile
+
+```bash
+# 后端
+cd server && go run ./cmd/nextnav
+
+# 前端（另一终端）
+cd web && npm run dev
+
+# 构建与测试
+make build             # 前端构建 → 内嵌 → bin/nextnav
+make test              # Go + 前端测试
+```
+
+## 浏览器扩展
+
+`extension/` 目录包含 Chrome / Edge / Firefox 扩展源码：
+
+```bash
+cd extension
+npm install
+npm run dev            # 启动带热更新的调试浏览器
+npm run build          # 产物输出至 .output/chrome-mv3
+```
+
+1. 打开 `chrome://extensions`，开启「开发者模式」，选择「加载已解压的扩展程序」并指向 `.output/chrome-mv3`。
+2. 在管理端「设置 → 账户安全」生成 API 访问令牌，填入扩展设置页的服务地址与令牌后保存。
+
 ## 文档
 
-完整文档站：https://hausen1012.github.io/NextNav/
-
-本地预览：
+完整文档站：<https://hausen1012.github.io/NextNav/>
 
 ```bash
 cd docs-site
 npm install
-npm run docs:dev
+npm run docs:dev       # 本地预览文档站
 ```
 
-内容涵盖功能说明、数据模型、API 契约、部署与配置。
+## 开源协议
 
-## 功能概览
-
-前台支持分类浏览、链接卡片与快捷菜单、即时搜索、暗色模式、二维码与 PWA 离线访问；管理端涵盖概览看板、两级分类、链接与图标管理、站点/网络/账户设置、数据备份与系统维护。完整行为说明见[文档站](https://hausen1012.github.io/NextNav/features.html)。
+[MIT](LICENSE)
