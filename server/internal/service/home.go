@@ -189,7 +189,7 @@ func (s *Service) BuildCategoryTree(admin, withLinks bool) ([]GroupDTO, error) {
 		if err != nil {
 			return nil, err
 		}
-		faviconService := s.store.GetSetting("site.favicon_service_url", "")
+		faviconService := s.faviconServiceURL()
 		for _, l := range allLinks {
 			displayIconURL := s.resolveDisplayIconURL(l.IconPath, l.IconURL, l.URL, faviconService)
 

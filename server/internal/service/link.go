@@ -249,7 +249,7 @@ func (s *Service) toLinkDTO(l *store.Link) (*LinkDTO, error) {
 	if cat, err := s.store.GetCategory(l.CategoryID); err == nil {
 		catName = cat.Name
 	}
-	return s.toLinkDTOWith(l, catName, s.store.GetSetting("site.favicon_service_url", "")), nil
+	return s.toLinkDTOWith(l, catName, s.faviconServiceURL()), nil
 }
 
 func (s *Service) toLinkDTOWith(l *store.Link, catName, faviconService string) *LinkDTO {
@@ -286,7 +286,7 @@ func (s *Service) ListAdminLinks() ([]LinkDTO, error) {
 	for _, c := range cats {
 		names[c.ID] = c.Name
 	}
-	faviconService := s.store.GetSetting("site.favicon_service_url", "")
+	faviconService := s.faviconServiceURL()
 	out := make([]LinkDTO, 0, len(allLinks))
 	for i := range allLinks {
 		out = append(out, *s.toLinkDTOWith(&allLinks[i], names[allLinks[i].CategoryID], faviconService))

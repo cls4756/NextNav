@@ -1300,8 +1300,12 @@ func TestUploadLinkIconAndClear(t *testing.T) {
 	if recClear.Code != http.StatusOK {
 		t.Fatalf("clear icon: got %d %s", recClear.Code, recClear.Body)
 	}
-	if d = decode[service.LinkDTO](t, recClear); d.IconURL != nil {
-		t.Fatalf("expected nil iconUrl after clear, got %v", d.IconURL)
+	d = decode[service.LinkDTO](t, recClear)
+	if d.IconPath != nil {
+		t.Fatalf("expected nil iconPath after clear, got %v", *d.IconPath)
+	}
+	if d.IconURL == nil || *d.IconURL == iconURL || !strings.HasPrefix(*d.IconURL, "/api/favicon/") {
+		t.Fatalf("expected fallback favicon url after clear, got %v", d.IconURL)
 	}
 	if recIcon := do(t, h, "GET", iconURL, reqOpts{}); recIcon.Code != http.StatusNotFound {
 		t.Fatalf("expected icon file deleted, got %d", recIcon.Code)

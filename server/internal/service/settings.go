@@ -13,8 +13,10 @@ const (
 	maxSiteSubtitleLen = 64
 	maxSiteTextLen     = 200
 
-	settingSiteRequireLogin  = "site.require_login"
-	settingSiteHideLoginIcon = "site.hide_login_icon"
+	settingSiteRequireLogin      = "site.require_login"
+	settingSiteHideLoginIcon     = "site.hide_login_icon"
+	settingSiteFaviconServiceURL = "site.favicon_service_url"
+	defaultFaviconServiceURL     = "/api/favicon/{domain}"
 )
 
 // BasicSettingsDTO 是公开的基础站点信息，供前台标题、图标服务与访问控制使用；
@@ -40,13 +42,17 @@ type UpdateSettingsInput struct {
 	HideLoginIcon     *bool
 }
 
+func (s *Service) faviconServiceURL() string {
+	return s.store.GetSetting(settingSiteFaviconServiceURL, defaultFaviconServiceURL)
+}
+
 // GetBasicSettings 返回基础站点设置。
 func (s *Service) GetBasicSettings() BasicSettingsDTO {
 	return BasicSettingsDTO{
 		Name:              s.store.GetSetting("site.name", "NextNav"),
 		Subtitle:          s.store.GetSetting("site.subtitle", ""),
 		Description:       s.store.GetSetting("site.description", ""),
-		FaviconServiceURL: s.store.GetSetting("site.favicon_service_url", ""),
+		FaviconServiceURL: s.faviconServiceURL(),
 		OpenInNewTab:      s.store.GetSetting("link.open_in_new_tab", "1") == "1",
 		RequireLogin:      s.RequireLogin(),
 		HideLoginIcon:     s.hideLoginIcon(),
@@ -74,7 +80,7 @@ func (s *Service) UpdateSettings(input UpdateSettingsInput) (BasicSettingsDTO, e
 		values["site.description"] = desc
 	}
 	if input.FaviconServiceURL != nil {
-		values["site.favicon_service_url"] = strings.TrimSpace(*input.FaviconServiceURL)
+		values[settingSiteFaviconServiceURL] = strings.TrimSpace(*input.FaviconServiceURL)
 	}
 	if input.OpenInNewTab != nil {
 		values["link.open_in_new_tab"] = boolSetting(*input.OpenInNewTab)

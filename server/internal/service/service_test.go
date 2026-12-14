@@ -268,8 +268,11 @@ func TestLinkIconRules(t *testing.T) {
 	if err != nil {
 		t.Fatalf("clear icon: %v", err)
 	}
-	if cleared.IconURL != nil {
-		t.Fatalf("expected nil iconUrl after clear, got %v", cleared.IconURL)
+	if cleared.IconPath != nil {
+		t.Fatalf("expected nil iconPath after clear, got %v", *cleared.IconPath)
+	}
+	if cleared.IconURL == nil || *cleared.IconURL != "/api/favicon/example.com" {
+		t.Fatalf("expected fallback favicon url after clear, got %v", cleared.IconURL)
 	}
 	if n, err := st.CountIconReferences(*updated.IconPath); err != nil || n != 0 {
 		t.Fatalf("expected 0 references after clear, got %d err=%v", n, err)

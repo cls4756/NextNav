@@ -129,3 +129,20 @@ func TestUpdateSettingsReturnsWriteError(t *testing.T) {
 		t.Fatal("数据库不可用时 UpdateSettings 应返回错误")
 	}
 }
+
+func TestDefaultFaviconServiceURL(t *testing.T) {
+	svc, _ := newTestService(t)
+
+	if got := svc.GetBasicSettings().FaviconServiceURL; got != "/api/favicon/{domain}" {
+		t.Fatalf("默认图标服务 = %q，期望 /api/favicon/{domain}", got)
+	}
+
+	empty := ""
+	site, err := svc.UpdateSettings(service.UpdateSettingsInput{FaviconServiceURL: &empty})
+	if err != nil {
+		t.Fatalf("清空图标服务: %v", err)
+	}
+	if site.FaviconServiceURL != "" {
+		t.Fatalf("清空后图标服务 = %q，期望空字符串", site.FaviconServiceURL)
+	}
+}
