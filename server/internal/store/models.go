@@ -38,6 +38,7 @@ type Link struct {
 	Sort          int64
 	IsPrivate     bool
 	OpenInNewTab  *bool // nil 表示跟随站点全局设置
+	SkipCheck     bool
 	LastStatus    string
 	LastCheckedAt *int64
 	Host          string
@@ -81,6 +82,13 @@ func nullableBool(b *bool) any {
 		return nil
 	}
 	if *b {
+		return 1
+	}
+	return 0
+}
+
+func boolToInt(b bool) int {
+	if b {
 		return 1
 	}
 	return 0

@@ -31,6 +31,7 @@ type BackupLink struct {
 	Sort         int64   `json:"sort"`
 	IsPrivate    bool    `json:"isPrivate"`
 	OpenInNewTab *bool   `json:"openInNewTab,omitempty"`
+	SkipCheck    bool    `json:"skipCheck,omitempty"`
 }
 
 type BackupData struct {
@@ -124,6 +125,7 @@ func (s *Store) ExportData() (*BackupData, error) {
 			Sort:         l.Sort,
 			IsPrivate:    l.IsPrivate,
 			OpenInNewTab: l.OpenInNewTab,
+			SkipCheck:    l.SkipCheck,
 		})
 	}
 
@@ -347,11 +349,11 @@ func (s *Store) ImportData(data *BackupData, mode string) (*ImportResult, error)
 
 		if _, err := tx.Exec(
 			`INSERT INTO link(category_id, title, url, backup_url, description, icon_path, icon_source, icon_url,
-			                  sort, is_private, open_in_new_tab, last_status, host, created_at, updated_at)
-			 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unknown', ?, ?, ?)`,
+			                  sort, is_private, open_in_new_tab, skip_check, last_status, host, created_at, updated_at)
+			 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unknown', ?, ?, ?)`,
 			mappedCatID, l.Title, linkURL, nullableString(backupURL), nullableString(l.Description),
 			nullableString(iconPath), nullableString(iconSource), nullableString(iconURL),
-			l.Sort, priv, nullableBool(l.OpenInNewTab), host, now, now,
+			l.Sort, priv, nullableBool(l.OpenInNewTab), boolToInt(l.SkipCheck), host, now, now,
 		); err != nil {
 			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 				continue

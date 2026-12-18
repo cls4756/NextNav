@@ -10,7 +10,7 @@ import (
 // ListLinks returns all links. If admin is false, private links are omitted.
 func (s *Store) ListLinks(admin bool) ([]Link, error) {
 	q := `SELECT id, category_id, title, url, backup_url, description, icon_path, icon_source, icon_url,
-	             sort, is_private, open_in_new_tab, last_status,
+	             sort, is_private, open_in_new_tab, skip_check, last_status,
 	             last_checked_at, host,
 	             created_at, updated_at
 	      FROM link`
@@ -40,7 +40,7 @@ func (s *Store) ListLinks(admin bool) ([]Link, error) {
 func (s *Store) GetLink(id int64) (*Link, error) {
 	row := s.DB.QueryRow(
 		`SELECT id, category_id, title, url, backup_url, description, icon_path, icon_source, icon_url,
-		        sort, is_private, open_in_new_tab, last_status,
+		        sort, is_private, open_in_new_tab, skip_check, last_status,
 		        last_checked_at, host,
 		        created_at, updated_at
 		 FROM link WHERE id = ?`, id,
@@ -76,13 +76,13 @@ func (s *Store) CreateLink(l *Link) (int64, error) {
 
 	res, err := s.DB.Exec(
 		`INSERT INTO link(category_id, title, url, backup_url, description, icon_path, icon_source, icon_url,
-		                  sort, is_private, open_in_new_tab, last_status,
+		                  sort, is_private, open_in_new_tab, skip_check, last_status,
 		                  last_checked_at, host,
 		                  created_at, updated_at)
-		 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+		 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
 		l.CategoryID, l.Title, l.URL, nullableString(l.BackupURL), nullableString(l.Description),
 		nullableString(l.IconPath), nullableString(l.IconSource), nullableString(l.IconURL), l.Sort, priv,
-		nullableBool(l.OpenInNewTab), status, l.Host, now, now,
+		nullableBool(l.OpenInNewTab), boolToInt(l.SkipCheck), status, l.Host, now, now,
 	)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
@@ -104,12 +104,12 @@ func (s *Store) UpdateLink(l *Link) error {
 	_, err := s.DB.Exec(
 		`UPDATE link SET category_id = ?, title = ?, url = ?, backup_url = ?, description = ?,
 		                 icon_path = ?, icon_source = ?, icon_url = ?, sort = ?, is_private = ?,
-		                 open_in_new_tab = ?, host = ?,
+		                 open_in_new_tab = ?, skip_check = ?, host = ?,
 		                 updated_at = ?
 		 WHERE id = ?`,
 		l.CategoryID, l.Title, l.URL, nullableString(l.BackupURL), nullableString(l.Description),
 		nullableString(l.IconPath), nullableString(l.IconSource), nullableString(l.IconURL), l.Sort, priv,
-		nullableBool(l.OpenInNewTab), l.Host, now, l.ID,
+		nullableBool(l.OpenInNewTab), boolToInt(l.SkipCheck), l.Host, now, l.ID,
 	)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
@@ -259,11 +259,11 @@ func scanLinkRow(rows *sql.Rows) (Link, error) {
 	var (
 		backup, desc, iconPath, iconSrc, iconURL sql.NullString
 		lastCheck, openNewTab                    sql.NullInt64
-		priv                                     int64
+		priv, skipCheck                          int64
 	)
 	err := rows.Scan(
 		&l.ID, &l.CategoryID, &l.Title, &l.URL, &backup, &desc, &iconPath, &iconSrc, &iconURL,
-		&l.Sort, &priv, &openNewTab, &l.LastStatus,
+		&l.Sort, &priv, &openNewTab, &skipCheck, &l.LastStatus,
 		&lastCheck, &l.Host,
 		&l.CreatedAt, &l.UpdatedAt,
 	)
@@ -278,6 +278,7 @@ func scanLinkRow(rows *sql.Rows) (Link, error) {
 	l.LastCheckedAt = nilIfZeroInt64(lastCheck)
 	l.IsPrivate = priv == 1
 	l.OpenInNewTab = nilIfNullBool(openNewTab)
+	l.SkipCheck = skipCheck == 1
 	return l, nil
 }
 
@@ -286,11 +287,11 @@ func scanLinkSingle(row *sql.Row) (Link, error) {
 	var (
 		backup, desc, iconPath, iconSrc, iconURL sql.NullString
 		lastCheck, openNewTab                    sql.NullInt64
-		priv                                     int64
+		priv, skipCheck                          int64
 	)
 	err := row.Scan(
 		&l.ID, &l.CategoryID, &l.Title, &l.URL, &backup, &desc, &iconPath, &iconSrc, &iconURL,
-		&l.Sort, &priv, &openNewTab, &l.LastStatus,
+		&l.Sort, &priv, &openNewTab, &skipCheck, &l.LastStatus,
 		&lastCheck, &l.Host,
 		&l.CreatedAt, &l.UpdatedAt,
 	)
@@ -305,5 +306,6 @@ func scanLinkSingle(row *sql.Row) (Link, error) {
 	l.LastCheckedAt = nilIfZeroInt64(lastCheck)
 	l.IsPrivate = priv == 1
 	l.OpenInNewTab = nilIfNullBool(openNewTab)
+	l.SkipCheck = skipCheck == 1
 	return l, nil
 }

@@ -499,20 +499,26 @@ export function AdminLinksPage() {
                     </TableCell>
 
                     <TableCell>
-                      {link.status === 'ok' && (
-                        <span className='inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium'>
-                          <CheckCircle2 className='size-3.5' />
-                          正常
-                        </span>
-                      )}
-                      {link.status === 'dead' && (
-                        <span className='inline-flex items-center gap-1 text-xs text-destructive font-medium'>
-                          <XCircle className='size-3.5' />
-                          失效
-                        </span>
-                      )}
-                      {link.status === 'unknown' && (
-                        <span className='text-xs text-muted-foreground'>未检测</span>
+                      {link.skipCheck ? (
+                        <span className='text-xs text-muted-foreground'>跳过检测</span>
+                      ) : (
+                        <>
+                          {link.status === 'ok' && (
+                            <span className='inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium'>
+                              <CheckCircle2 className='size-3.5' />
+                              正常
+                            </span>
+                          )}
+                          {link.status === 'dead' && (
+                            <span className='inline-flex items-center gap-1 text-xs text-destructive font-medium'>
+                              <XCircle className='size-3.5' />
+                              失效
+                            </span>
+                          )}
+                          {link.status === 'unknown' && (
+                            <span className='text-xs text-muted-foreground'>未检测</span>
+                          )}
+                        </>
                       )}
                     </TableCell>
 
@@ -527,8 +533,8 @@ export function AdminLinksPage() {
                           size='icon'
                           className='size-7'
                           onClick={() => handleCheckLink(link)}
-                          disabled={checkingId === link.id}
-                          title='检测链接'
+                          disabled={checkingId === link.id || link.skipCheck}
+                          title={link.skipCheck ? '该链接已跳过检测' : '检测链接'}
                         >
                           <RefreshCw className={`size-3.5 ${checkingId === link.id ? 'animate-spin' : ''}`} />
                         </Button>

@@ -38,6 +38,16 @@ func (s *Store) RecordLinkCheck(linkID int64, httpStatus *int, latencyMs *int64,
 	return nil
 }
 
+// ClearLinkCheck 清空链接的健康检测字段，用于开启跳过检测时移除旧的失效标记。
+func (s *Store) ClearLinkCheck(linkID int64) error {
+	_, err := s.DB.Exec(
+		`UPDATE link SET last_status = 'unknown', last_checked_at = NULL,
+		                 http_status = NULL, latency_ms = NULL, error_type = NULL
+		 WHERE id = ?`, linkID,
+	)
+	return err
+}
+
 // ListChecks lists link health check records with category details and filters.
 func (s *Store) ListChecks(status string, categoryID *int64, page, pageSize int) ([]CheckItem, int, error) {
 	if page < 1 {
@@ -48,7 +58,7 @@ func (s *Store) ListChecks(status string, categoryID *int64, page, pageSize int)
 	}
 	offset := (page - 1) * pageSize
 
-	baseWhere := `WHERE 1=1`
+	baseWhere := `WHERE l.skip_check = 0`
 	args := []any{}
 
 	if status != "" && status != "all" {

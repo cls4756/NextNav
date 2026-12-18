@@ -125,6 +125,7 @@ func TestBackupRoundTripPreservesLinkIcons(t *testing.T) {
 		Sort:         10,
 		Host:         "a.test",
 		OpenInNewTab: &openInNewTab,
+		SkipCheck:    true,
 	}); err != nil {
 		t.Fatalf("create link: %v", err)
 	}
@@ -144,6 +145,9 @@ func TestBackupRoundTripPreservesLinkIcons(t *testing.T) {
 	}
 	if exported.OpenInNewTab == nil || *exported.OpenInNewTab {
 		t.Fatalf("export lost openInNewTab: %#v", exported.OpenInNewTab)
+	}
+	if !exported.SkipCheck {
+		t.Fatalf("export lost skipCheck")
 	}
 
 	if _, err := st.DB.Exec(`DELETE FROM link`); err != nil {
@@ -167,6 +171,9 @@ func TestBackupRoundTripPreservesLinkIcons(t *testing.T) {
 	}
 	if restored.OpenInNewTab == nil || *restored.OpenInNewTab {
 		t.Fatalf("import lost openInNewTab: %#v", restored.OpenInNewTab)
+	}
+	if !restored.SkipCheck {
+		t.Fatalf("import lost skipCheck")
 	}
 }
 

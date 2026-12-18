@@ -190,11 +190,17 @@ func (s *Service) StartCheckAll() (int, error) {
 		return 0, ErrAlreadyRunning
 	}
 
-	links, err := s.store.ListLinks(true)
+	allLinks, err := s.store.ListLinks(true)
 	if err != nil {
 		globalChecker.mu.Unlock()
 		slogx.Error("全站健康检测获取链接列表失败", "err", err)
 		return 0, err
+	}
+	links := make([]store.Link, 0, len(allLinks))
+	for _, l := range allLinks {
+		if !l.SkipCheck {
+			links = append(links, l)
+		}
 	}
 
 	total := len(links)
@@ -257,11 +263,17 @@ func (s *Service) StartCheckAll() (int, error) {
 	return total, nil
 }
 
+// ErrCheckSkipped 表示链接已设为跳过检测，不允许单独触发健康检查。
+var ErrCheckSkipped = errors.New("link health check is skipped")
+
 // CheckLink 对单条链接执行一次健康检测并写回结果，返回更新后的链接。
 func (s *Service) CheckLink(id int64) (*LinkDTO, error) {
 	link, err := s.store.GetLink(id)
 	if err != nil {
 		return nil, err
+	}
+	if link.SkipCheck {
+		return nil, ErrCheckSkipped
 	}
 	status, _, httpStatus, latencyMs, errorType := s.PerformCheck(link.URL)
 	if err := s.store.RecordLinkCheck(id, httpStatus, latencyMs, errorType, status); err != nil {

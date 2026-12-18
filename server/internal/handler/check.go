@@ -40,6 +40,10 @@ func (a *API) CheckLink(w http.ResponseWriter, r *http.Request) {
 
 	link, err := a.Service.CheckLink(id)
 	if err != nil {
+		if errors.Is(err, service.ErrCheckSkipped) {
+			httpx.Fail(w, http.StatusConflict, "check_skipped", "该链接已设置为跳过检测")
+			return
+		}
 		if errors.Is(err, store.ErrNotFound) {
 			httpx.Fail(w, http.StatusNotFound, "not_found", "链接不存在")
 			return

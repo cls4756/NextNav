@@ -54,6 +54,7 @@
 | `sort` | 排序值 |
 | `is_private` | 是否私有 |
 | `open_in_new_tab` | 打开方式：`1` 新标签页，`0` 当前标签页，`NULL` 跟随站点全局设置 |
+| `skip_check` | 是否跳过健康检查：`1` 不检测、不记录、不展示失效状态，`0` 正常检测 |
 | `last_status` | 最近检测状态 |
 | `last_checked_at` | 最近检测时间 |
 | `http_status` / `latency_ms` / `error_type` | 最近检测的 HTTP 状态、耗时与错误类型 |

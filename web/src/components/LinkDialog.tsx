@@ -47,6 +47,7 @@ export interface LinkDialogData {
   sort?: number
   isPrivate?: boolean
   openInNewTab?: boolean | null
+  skipCheck?: boolean
 }
 
 // 链接打开方式：inherit 跟随站点全局设置，blank 新标签页，self 当前标签页。
@@ -93,6 +94,7 @@ export function LinkForm({
   const [previewTargetUrl, setPreviewTargetUrl] = useState('')
   const [sortWeight, setSortWeight] = useState('10')
   const [isPrivate, setIsPrivate] = useState(false)
+  const [skipCheck, setSkipCheck] = useState(false)
   const [openMode, setOpenMode] = useState<OpenMode>('inherit')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isFetchingMeta, setIsFetchingMeta] = useState(false)
@@ -230,6 +232,7 @@ export function LinkForm({
       setPreviewTargetUrl(link.url || '')
       setSortWeight(String(link.sort ?? 10))
       setIsPrivate(link.isPrivate ?? false)
+      setSkipCheck(link.skipCheck ?? false)
       setOpenMode(link.openInNewTab == null ? 'inherit' : link.openInNewTab ? 'blank' : 'self')
     } else {
       setTitle('')
@@ -242,6 +245,7 @@ export function LinkForm({
       setPreviewTargetUrl('')
       setSortWeight('10')
       setIsPrivate(false)
+      setSkipCheck(false)
       setOpenMode('inherit')
     }
   }, [link?.id])
@@ -284,6 +288,7 @@ export function LinkForm({
           sort: sortWeight.trim() !== '' ? Number(sortWeight) : 10,
           isPrivate,
           openInNewTab,
+          skipCheck,
         })
       } else {
         const created = await api.createLink({
@@ -297,6 +302,7 @@ export function LinkForm({
           sort: sortWeight.trim() !== '' ? Number(sortWeight) : 10,
           isPrivate,
           openInNewTab,
+          skipCheck,
         })
         if (pendingIconFile) {
           // A staged upload needs the new link id, so attach it after create.
@@ -534,16 +540,31 @@ export function LinkForm({
           />
         </Field>
 
-        <label htmlFor='link-form-private' className='flex cursor-pointer items-center gap-2 text-sm select-none'>
-          <input
-            type='checkbox'
-            id='link-form-private'
-            checked={isPrivate}
-            onChange={(e) => setIsPrivate(e.target.checked)}
-            className='size-4 rounded border-input text-primary focus:ring-ring'
-          />
-          设为私有
-        </label>
+        <div className='flex flex-wrap items-center gap-x-5 gap-y-2'>
+          <label htmlFor='link-form-private' className='flex cursor-pointer items-center gap-2 text-sm select-none'>
+            <input
+              type='checkbox'
+              id='link-form-private'
+              checked={isPrivate}
+              onChange={(e) => setIsPrivate(e.target.checked)}
+              className='size-4 rounded border-input text-primary focus:ring-ring'
+            />
+            设为私有
+          </label>
+          <div className='flex items-center gap-1.5'>
+            <label htmlFor='link-form-skip-check' className='flex cursor-pointer items-center gap-2 text-sm select-none'>
+              <input
+                type='checkbox'
+                id='link-form-skip-check'
+                checked={skipCheck}
+                onChange={(e) => setSkipCheck(e.target.checked)}
+                className='size-4 rounded border-input text-primary focus:ring-ring'
+              />
+              跳过健康检查
+            </label>
+            <FieldHint>不检测该链接，始终视为正常</FieldHint>
+          </div>
+        </div>
 
         <DialogFooter className='pt-2'>
           <Button type='button' variant='outline' onClick={onClose}>

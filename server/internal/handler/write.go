@@ -37,6 +37,7 @@ type linkReq struct {
 	Sort         *int64  `json:"sort"`
 	IsPrivate    *bool   `json:"isPrivate"`
 	OpenInNewTab *bool   `json:"openInNewTab"`
+	SkipCheck    bool    `json:"skipCheck"`
 }
 
 func (a *API) CreateLink(w http.ResponseWriter, r *http.Request) {
@@ -75,6 +76,7 @@ func (a *API) CreateLink(w http.ResponseWriter, r *http.Request) {
 		Sort:         req.Sort,
 		IsPrivate:    req.IsPrivate,
 		OpenInNewTab: req.OpenInNewTab,
+		SkipCheck:    req.SkipCheck,
 	})
 	if errors.Is(err, service.ErrNotFound) {
 		httpx.FailField(w, http.StatusBadRequest, "bad_request", "分类不存在", "categoryId")
@@ -114,6 +116,7 @@ func (a *API) UpdateLink(w http.ResponseWriter, r *http.Request) {
 		Sort         *int64                 `json:"sort"`
 		IsPrivate    *bool                  `json:"isPrivate"`
 		OpenInNewTab httpx.Optional[bool]   `json:"openInNewTab"`
+		SkipCheck    *bool                  `json:"skipCheck"`
 	}
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		httpx.Fail(w, http.StatusBadRequest, "bad_request", "请求格式不正确")
@@ -154,6 +157,7 @@ func (a *API) UpdateLink(w http.ResponseWriter, r *http.Request) {
 		IsPrivate:       req.IsPrivate,
 		OpenInNewTab:    req.OpenInNewTab.Value,
 		OpenInNewTabSet: req.OpenInNewTab.Set,
+		SkipCheck:       req.SkipCheck,
 	})
 	if errors.Is(err, service.ErrNotFound) {
 		httpx.FailField(w, http.StatusBadRequest, "bad_request", "分类不存在", "categoryId")

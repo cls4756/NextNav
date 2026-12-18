@@ -462,3 +462,110 @@ func TestPerformCheckBlocksPrivateTargetWhenDisabled(t *testing.T) {
 		t.Fatalf("private target was contacted %d times", got)
 	}
 }
+
+func TestSkipCheckHardSkipsHealthChecks(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.Open(dir)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+
+	svc := New(st)
+	catID, err := st.CreateCategory(&store.Category{Name: "c", Sort: 10})
+	if err != nil {
+		t.Fatalf("create category: %v", err)
+	}
+
+	var hits atomic.Int32
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer ts.Close()
+
+	normalID, err := st.CreateLink(&store.Link{
+		CategoryID: catID, Title: "normal", URL: ts.URL, Sort: 10, Host: "127.0.0.1",
+	})
+	if err != nil {
+		t.Fatalf("create normal link: %v", err)
+	}
+	skippedID, err := st.CreateLink(&store.Link{
+		CategoryID: catID, Title: "skipped", URL: ts.URL + "/skip", Sort: 20,
+		Host: "127.0.0.1", SkipCheck: true,
+	})
+	if err != nil {
+		t.Fatalf("create skipped link: %v", err)
+	}
+
+	// 单条检测必须拒绝跳过检测的链接，且不发起请求。
+	if _, err := svc.CheckLink(skippedID); !errors.Is(err, ErrCheckSkipped) {
+		t.Fatalf("CheckLink on skipped link: got %v, want ErrCheckSkipped", err)
+	}
+	if got := hits.Load(); got != 0 {
+		t.Fatalf("skipped link triggered %d requests", got)
+	}
+
+	// 全站检测的总数应排除跳过检测的链接。
+	total, err := svc.StartCheckAll()
+	if err != nil {
+		t.Fatalf("StartCheckAll: %v", err)
+	}
+	if total != 1 {
+		t.Fatalf("check total = %d, want 1 (skipped link excluded)", total)
+	}
+	for svc.GetCheckStatus().Running {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("expected exactly 1 request for normal link, got %d", got)
+	}
+
+	skipped, err := st.GetLink(skippedID)
+	if err != nil {
+		t.Fatalf("get skipped link: %v", err)
+	}
+	if skipped.LastStatus != "unknown" || skipped.LastCheckedAt != nil {
+		t.Fatalf("skipped link check fields were written: status=%s checked=%v", skipped.LastStatus, skipped.LastCheckedAt)
+	}
+
+	// 检测记录列表应排除跳过检测的链接。
+	items, total, err := svc.ListChecks("all", nil, 1, 10)
+	if err != nil {
+		t.Fatalf("ListChecks: %v", err)
+	}
+	if total != 1 || len(items) != 1 {
+		t.Fatalf("checks list should contain only normal link: total=%d len=%d", total, len(items))
+	}
+	if items[0].LinkID != normalID {
+		t.Fatalf("unexpected check item: %+v", items[0])
+	}
+
+	// 对一条正常链接记录失效结果，再开启跳过检测，旧字段应被清除。
+	latency := int64(120)
+	if err := st.RecordLinkCheck(normalID, nil, &latency, nil, "dead"); err != nil {
+		t.Fatalf("record stale check: %v", err)
+	}
+	enabled := true
+	if _, err := svc.UpdateLink(normalID, UpdateLinkInput{SkipCheck: &enabled}); err != nil {
+		t.Fatalf("enable skip check: %v", err)
+	}
+	cleared, err := st.GetLink(normalID)
+	if err != nil {
+		t.Fatalf("get link after skip enable: %v", err)
+	}
+	if !cleared.SkipCheck {
+		t.Fatalf("skipCheck was not persisted")
+	}
+	if cleared.LastStatus != "unknown" || cleared.LastCheckedAt != nil {
+		t.Fatalf("stale check fields not cleared on skip enable: status=%s checked=%v",
+			cleared.LastStatus, cleared.LastCheckedAt)
+	}
+	var latencyMs, httpStatus any
+	if err := st.DB.QueryRow(`SELECT latency_ms, http_status FROM link WHERE id = ?`, normalID).Scan(&latencyMs, &httpStatus); err != nil {
+		t.Fatalf("query check fields: %v", err)
+	}
+	if latencyMs != nil || httpStatus != nil {
+		t.Fatalf("stale check fields not cleared: latency=%v http=%v", latencyMs, httpStatus)
+	}
+}

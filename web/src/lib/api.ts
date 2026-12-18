@@ -17,6 +17,7 @@ export interface LinkDTO {
   categoryName?: string
   isPrivate: boolean
   openInNewTab: boolean | null
+  skipCheck: boolean
   status: 'ok' | 'dead' | 'unknown'
   sort: number
   lastCheckedAt: number | null
@@ -387,6 +388,7 @@ export const api = {
     sort?: number
     isPrivate?: boolean
     openInNewTab?: boolean | null
+    skipCheck?: boolean
   }) => request<LinkDTO>('/api/links', { method: 'POST', ...json(body) }),
 
   updateLink: (id: number, body: Record<string, unknown>) =>

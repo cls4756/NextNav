@@ -818,6 +818,7 @@ describe('移动端展示配置', () => {
       categoryId: 0,
       isPrivate: false,
       openInNewTab: null,
+      skipCheck: false,
       status: 'ok',
       sort: id,
       lastCheckedAt: null,

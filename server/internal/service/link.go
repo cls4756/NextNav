@@ -19,6 +19,7 @@ type CreateLinkInput struct {
 	Sort         *int64
 	IsPrivate    *bool
 	OpenInNewTab *bool
+	SkipCheck    bool
 }
 
 type UpdateLinkInput struct {
@@ -33,6 +34,7 @@ type UpdateLinkInput struct {
 	IsPrivate       *bool
 	OpenInNewTab    *bool // nil 表示跟随站点全局设置
 	OpenInNewTabSet bool  // 为 true 时才写入 OpenInNewTab
+	SkipCheck       *bool
 }
 
 func cleanIconURL(raw *string) *string {
@@ -106,6 +108,7 @@ func (s *Service) CreateLink(input CreateLinkInput) (*LinkDTO, error) {
 		Sort:         sortVal,
 		IsPrivate:    priv,
 		OpenInNewTab: input.OpenInNewTab,
+		SkipCheck:    input.SkipCheck,
 		LastStatus:   "unknown",
 		Host:         host,
 	}
@@ -177,6 +180,12 @@ func (s *Service) UpdateLink(id int64, input UpdateLinkInput) (*LinkDTO, error) 
 		openInNewTab = input.OpenInNewTab
 	}
 
+	skipCheck := cur.SkipCheck
+	if input.SkipCheck != nil {
+		skipCheck = *input.SkipCheck
+	}
+	skipJustEnabled := skipCheck && !cur.SkipCheck
+
 	host := hostOf(linkURL)
 
 	iconPath := cur.IconPath
@@ -211,6 +220,7 @@ func (s *Service) UpdateLink(id int64, input UpdateLinkInput) (*LinkDTO, error) 
 		Sort:         sortVal,
 		IsPrivate:    priv,
 		OpenInNewTab: openInNewTab,
+		SkipCheck:    skipCheck,
 		Host:         host,
 	}
 
@@ -219,6 +229,11 @@ func (s *Service) UpdateLink(id int64, input UpdateLinkInput) (*LinkDTO, error) 
 			return nil, ErrDuplicateLink
 		}
 		return nil, err
+	}
+	if skipJustEnabled {
+		if err := s.store.ClearLinkCheck(id); err != nil {
+			return nil, err
+		}
 	}
 	if input.IconPath != nil && cur.IconPath != nil && *cur.IconPath != "" &&
 		(iconPath == nil || *iconPath != *cur.IconPath) {
@@ -266,6 +281,7 @@ func (s *Service) toLinkDTOWith(l *store.Link, catName, faviconService string) *
 		CategoryName:  catName,
 		IsPrivate:     l.IsPrivate,
 		OpenInNewTab:  l.OpenInNewTab,
+		SkipCheck:     l.SkipCheck,
 		Status:        l.LastStatus,
 		Sort:          l.Sort,
 		LastCheckedAt: l.LastCheckedAt,
