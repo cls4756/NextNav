@@ -1,7 +1,6 @@
 services:
   nextnav:
-    build: .
-    image: nextnav:latest
+    image: hausen1012/nextnav
     container_name: nextnav
     restart: unless-stopped
     ports:
