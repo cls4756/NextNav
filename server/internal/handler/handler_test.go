@@ -401,6 +401,12 @@ func TestGuestCannotWrite(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("guest write: got %d, want 401", rec.Code)
 	}
+	rec = do(t, h, "POST", "/api/links/reorder", reqOpts{
+		body: map[string]any{"categoryId": 2, "ids": []int64{1, 2}},
+	})
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("访客排序：得到 %d，期望 401", rec.Code)
+	}
 }
 
 func TestPrivateContentHiddenFromGuests(t *testing.T) {

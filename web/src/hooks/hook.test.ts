@@ -3,6 +3,105 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useCopyFeedback } from './useCopyFeedback'
 import { useDebouncedValue } from './useDebouncedValue'
+import { useLinkReorder } from './useLinkReorder'
+import { api, type GroupDTO, type LinkDTO } from '@/lib/api'
+import type { KeyboardEvent, PointerEvent } from 'react'
+
+describe('useLinkReorder', () => {
+  const originalElementFromPoint = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')
+  const makeLink = (id: number, categoryId = 1): LinkDTO => ({
+    id, categoryId, title: `链接 ${id}`, url: `https://example.com/${id}`,
+    backupUrl: null, description: null, iconUrl: null, isPrivate: false,
+    openInNewTab: null, skipCheck: false, status: 'unknown', sort: 10, lastCheckedAt: null,
+  })
+  const links = [makeLink(1), makeLink(2), makeLink(3)]
+  const groups: GroupDTO[] = [{
+    id: 1, name: '分组', iconUrl: null, sort: 10, isPrivate: false, links,
+    categories: [{ id: 2, name: '分类', iconUrl: null, sort: 10, isPrivate: false, links: [makeLink(4, 2)] }],
+  }]
+  const key = (value: string) => ({
+    key: value, preventDefault: vi.fn(),
+  }) as unknown as KeyboardEvent<HTMLButtonElement>
+  const pointer = () => ({
+    button: 0, isPrimary: true, pointerId: 1, clientX: 10, clientY: 10,
+    preventDefault: vi.fn(), stopPropagation: vi.fn(),
+    currentTarget: { focus: vi.fn(), setPointerCapture: vi.fn() },
+  }) as unknown as PointerEvent<HTMLButtonElement>
+  const target = (id: number) => {
+    const element = document.createElement('div')
+    element.dataset.linkId = String(id)
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => element })
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    if (originalElementFromPoint) Object.defineProperty(document, 'elementFromPoint', originalElementFromPoint)
+    else Reflect.deleteProperty(document, 'elementFromPoint')
+  })
+
+  it('访客不提供拖拽入口，退出登录恢复服务端数据', async () => {
+    const onSaved = vi.fn(async () => {})
+    vi.spyOn(api, 'reorderLinks').mockResolvedValue()
+    const { result, rerender } = renderHook(
+      ({ enabled }) => useLinkReorder(groups, enabled, onSaved),
+      { initialProps: { enabled: false } },
+    )
+    expect(result.current.getCardProps(links[0]).dragHandleProps).toBeUndefined()
+    rerender({ enabled: true })
+    await act(async () => result.current.getCardProps(links[0]).dragHandleProps?.onKeyDown(key('ArrowRight')))
+    expect(result.current.groups[0].links.map((link) => link.id)).toEqual([2, 1, 3])
+    rerender({ enabled: false })
+    expect(result.current.groups).toBe(groups)
+  })
+
+  it('键盘调整立即更新顺序，保存期间阻止重复提交', async () => {
+    let finish!: () => void
+    const request = new Promise<void>((resolve) => { finish = resolve })
+    const save = vi.spyOn(api, 'reorderLinks').mockReturnValue(request)
+    const onSaved = vi.fn(async () => {})
+    const { result } = renderHook(() => useLinkReorder(groups, true, onSaved))
+    act(() => result.current.getCardProps(links[0]).dragHandleProps?.onKeyDown(key('ArrowRight')))
+    expect(result.current.groups[0].links.map((link) => link.id)).toEqual([2, 1, 3])
+    expect(result.current.getCardProps(links[0]).dragHandleProps?.disabled).toBe(true)
+    act(() => result.current.getCardProps(links[0]).dragHandleProps?.onKeyDown(key('ArrowRight')))
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save).toHaveBeenCalledWith(1, [2, 1, 3])
+    await act(async () => finish())
+    expect(onSaved).toHaveBeenCalledOnce()
+    expect(result.current.getCardProps(links[0]).dragHandleProps?.disabled).toBe(false)
+  })
+
+  it('保存失败回滚顺序，成功后的数据刷新失败不回滚', async () => {
+    const save = vi.spyOn(api, 'reorderLinks').mockRejectedValueOnce(new Error('保存失败')).mockResolvedValue()
+    const onSaved = vi.fn(async () => { throw new Error('刷新失败') })
+    const { result } = renderHook(() => useLinkReorder(groups, true, onSaved))
+    await act(async () => result.current.getCardProps(links[0]).dragHandleProps?.onKeyDown(key('ArrowRight')))
+    expect(result.current.groups).toBe(groups)
+    expect(onSaved).not.toHaveBeenCalled()
+    await act(async () => result.current.getCardProps(links[0]).dragHandleProps?.onKeyDown(key('ArrowRight')))
+    expect(result.current.groups[0].links.map((link) => link.id)).toEqual([2, 1, 3])
+    expect(save).toHaveBeenCalledTimes(2)
+  })
+
+  it('拖拽高亮目标并在释放时保存，取消或跨分类不提交', async () => {
+    const save = vi.spyOn(api, 'reorderLinks').mockResolvedValue()
+    const { result } = renderHook(() => useLinkReorder(groups, true, async () => {}))
+    act(() => result.current.getCardProps(links[0]).dragHandleProps?.onPointerDown(pointer()))
+    target(3)
+    act(() => result.current.getCardProps(links[0]).dragHandleProps?.onPointerMove(pointer()))
+    expect(result.current.getCardProps(links[2]).isDropTarget).toBe(true)
+    await act(async () => result.current.getCardProps(links[0]).dragHandleProps?.onPointerUp(pointer()))
+    expect(save).toHaveBeenCalledWith(1, [2, 3, 1])
+    expect(result.current.getCardProps(links[0]).isDragging).toBe(false)
+    act(() => result.current.getCardProps(links[0]).dragHandleProps?.onPointerDown(pointer()))
+    act(() => result.current.getCardProps(links[0]).dragHandleProps?.onPointerCancel())
+    act(() => result.current.getCardProps(links[0]).dragHandleProps?.onPointerDown(pointer()))
+    target(4)
+    await act(async () => result.current.getCardProps(links[0]).dragHandleProps?.onPointerUp(pointer()))
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+})
 
 describe('useCopyFeedback', () => {
   const writeText = vi.fn<(text: string) => Promise<void>>()

@@ -43,8 +43,13 @@
 | PATCH / DELETE | `/api/links/{id}` | 修改 / 删除链接 |
 | POST | `/api/links/batch-delete` | 批量删除 |
 | POST | `/api/links/batch-move` | 批量移动分类 |
+| POST | `/api/links/reorder` | 保存同分类链接顺序 |
 | POST / DELETE | `/api/links/{id}/icon` | 设置 / 清除图标 |
 | POST | `/api/meta` | 抓取链接元数据 |
+
+`/api/links/reorder` 接收 `categoryId` 和按显示顺序排列的完整链接 `ids`，成功返回 204；重复、遗漏或跨分类 ID 返回 409，原顺序不变。
+
+修改链接的 `iconUrl` 时，新图标链接替换原本地图标；同时指定新的 `iconPath` 时使用该本地图标。
 
 检测：
 

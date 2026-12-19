@@ -35,6 +35,7 @@ func NewRouter(a *API) http.Handler {
 	mux.HandleFunc("DELETE /api/links/{id}", a.RequireAdmin(a.DeleteLink))
 	mux.HandleFunc("POST /api/links/batch-delete", a.RequireAdmin(a.BatchDeleteLinks))
 	mux.HandleFunc("POST /api/links/batch-move", a.RequireAdmin(a.BatchMoveLinks))
+	mux.HandleFunc("POST /api/links/reorder", a.RequireAdmin(a.ReorderLinks))
 	mux.HandleFunc("POST /api/links/{id}/icon", a.RequireAdmin(a.UploadLinkIcon))
 	mux.HandleFunc("DELETE /api/links/{id}/icon", a.RequireAdmin(a.ClearLinkIcon))
 	mux.HandleFunc("POST /api/meta", a.RequireAdmin(a.FetchMeta))

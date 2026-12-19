@@ -396,6 +396,9 @@ export const api = {
 
   deleteLink: (id: number) => request<void>(`/api/links/${id}`, { method: 'DELETE' }),
 
+  reorderLinks: (categoryId: number, ids: number[]) =>
+    request<void>('/api/links/reorder', { method: 'POST', ...json({ categoryId, ids }) }),
+
   createCategory: (body: {
     name: string
     parentId?: number | null

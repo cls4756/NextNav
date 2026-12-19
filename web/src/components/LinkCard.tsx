@@ -1,10 +1,10 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, type ButtonHTMLAttributes } from 'react'
 import type { LinkDTO } from '@/lib/api'
 import { useLongPress } from '@/hooks/useLongPress'
 import { useCopyFeedback } from '@/hooks/useCopyFeedback'
 import { SiteIcon } from '@/components/SiteIcon'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { ExternalLink, Copy, QrCode, Edit2, Trash2, Check, Lock } from 'lucide-react'
+import { ExternalLink, Copy, QrCode, Edit2, Trash2, Check, Lock, GripVertical } from 'lucide-react'
 
 function linkHost(url: string) {
   try {
@@ -40,6 +40,9 @@ interface LinkCardProps {
   onShowQR: (url: string, title: string) => void
   onEdit?: (link: LinkDTO) => void
   onDelete?: (link: LinkDTO) => void
+  dragHandleProps?: ButtonHTMLAttributes<HTMLButtonElement>
+  isDragging?: boolean
+  isDropTarget?: boolean
 }
 
 export function LinkCard({
@@ -51,6 +54,9 @@ export function LinkCard({
   onShowQR,
   onEdit,
   onDelete,
+  dragHandleProps,
+  isDragging,
+  isDropTarget,
 }: LinkCardProps) {
   const isTile = variant === 'tile'
   const tileIconSize = TILE_ICON_SIZE[tileColumns ?? DEFAULT_TILE_COLUMNS] ?? TILE_ICON_SIZE[DEFAULT_TILE_COLUMNS]
@@ -110,10 +116,14 @@ export function LinkCard({
   }, [menuPos])
 
   return (
-    <>
+    <div
+      data-link-id={link.id}
+      className={`group/link relative min-w-0 rounded-2xl ${isDragging ? 'opacity-50' : ''} ${isDropTarget ? 'ring-2 ring-primary' : ''}`}
+    >
       <Tooltip delayDuration={400}>
         <TooltipTrigger asChild>
           <a
+            draggable={dragHandleProps ? false : undefined}
             href={link.url}
             target={openInNewTab ? '_blank' : undefined}
             rel={openInNewTab ? 'noopener noreferrer' : undefined}
@@ -123,7 +133,7 @@ export function LinkCard({
             }}
             {...longPressHandlers}
             style={{ WebkitTouchCallout: 'none' }}
-            className={isTile ? TILE_LINK_CLASS : CARD_LINK_CLASS}
+            className={`${isTile ? TILE_LINK_CLASS : CARD_LINK_CLASS} h-full`}
           >
             <div
               className={
@@ -178,6 +188,19 @@ export function LinkCard({
           ) : null}
         </TooltipContent>
       </Tooltip>
+
+      {isAdmin && dragHandleProps && (
+        <button
+          {...dragHandleProps}
+          type='button'
+          aria-label={`调整 ${link.title} 的顺序`}
+          title='拖拽排序，方向键微调'
+          style={{ touchAction: 'none' }}
+          className='absolute right-0 top-0 z-10 flex size-7 cursor-grab items-center justify-center rounded-lg bg-white/90 text-zinc-400 opacity-100 transition-opacity hover:text-zinc-700 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:cursor-grabbing disabled:cursor-wait disabled:opacity-30 md:opacity-0 md:group-hover/link:opacity-100 dark:bg-zinc-900/90 dark:hover:text-zinc-200'
+        >
+          <GripVertical className='size-4' />
+        </button>
+      )}
 
       {menuPos && (
         <div
@@ -268,6 +291,6 @@ export function LinkCard({
           ) : null}
         </div>
       )}
-    </>
+    </div>
   )
 }

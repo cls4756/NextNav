@@ -70,6 +70,48 @@ import {
   filterFaviconIcons,
 } from './builtin-icons'
 import { BRAND_ICONS, filterBrandIcons } from './brand-icons'
+import { categoryLinks, reorderGroupLinks } from './link-order'
+
+describe('链接排序', () => {
+  const makeLink = (id: number, categoryId: number): LinkDTO => ({
+    id, categoryId, title: `链接 ${id}`, url: `https://example.com/${id}`,
+    backupUrl: null, description: null, iconUrl: null, isPrivate: false,
+    openInNewTab: null, skipCheck: false, status: 'unknown', sort: 10, lastCheckedAt: null,
+  })
+  const groups: GroupDTO[] = [{
+    id: 1, name: '分组', iconUrl: null, sort: 10, isPrivate: false,
+    links: [makeLink(1, 1), makeLink(2, 1), makeLink(3, 1)],
+    categories: [{
+      id: 2, name: '子分类', iconUrl: null, sort: 10, isPrivate: false,
+      links: [makeLink(4, 2), makeLink(5, 2)],
+    }],
+  }]
+
+  it('移动到目标位置并生成完整的分类顺序，不修改输入', () => {
+    const next = reorderGroupLinks(groups, 1, 3)!
+    expect(next.categoryId).toBe(1)
+    expect(next.ids).toEqual([2, 3, 1])
+    expect(next.groups[0].links.map((link) => link.sort)).toEqual([10, 20, 30])
+    expect(groups[0].links.map((link) => link.id)).toEqual([1, 2, 3])
+    expect(next.groups[0].categories[0]).toBe(groups[0].categories[0])
+  })
+
+  it('支持向前移动和二级分类，保留未展示的同分类链接', () => {
+    expect(reorderGroupLinks(groups, 3, 1)?.ids).toEqual([3, 1, 2])
+    const next = reorderGroupLinks(groups, 5, 4)!
+    expect(next.ids).toEqual([5, 4])
+    expect(next.groups[0].links).toBe(groups[0].links)
+    expect(categoryLinks(next.groups, 2).map((link) => link.id)).toEqual([5, 4])
+  })
+
+  it('忽略跨分类、原地移动和不存在的链接', () => {
+    expect(reorderGroupLinks(groups, 1, 4)).toBeNull()
+    expect(reorderGroupLinks(groups, 1, 1)).toBeNull()
+    expect(reorderGroupLinks(groups, 99, 1)).toBeNull()
+    expect(reorderGroupLinks(groups, 1, 99)).toBeNull()
+    expect(categoryLinks(groups, 99)).toEqual([])
+  })
+})
 
 function htmlResponse(status: number, statusText: string) {
   return new Response('<!doctype html> <html> <h1>502 Bad Gateway</h1> </html>', {
@@ -957,4 +999,3 @@ describe('互联网品牌图标', () => {
     expect(filterBrandIcons('/builtin-icons/brand-github.svg')).toHaveLength(1)
   })
 })
-

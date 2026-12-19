@@ -553,6 +553,28 @@ func (a *API) BatchMoveLinks(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]int64{"movedCount": n})
 }
 
+func (a *API) ReorderLinks(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		CategoryID int64   `json:"categoryId"`
+		IDs        []int64 `json:"ids"`
+	}
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.Fail(w, http.StatusBadRequest, "bad_request", "请求格式不正确")
+		return
+	}
+	err := a.Service.ReorderLinks(req.CategoryID, req.IDs)
+	if errors.Is(err, store.ErrInvalidLinkOrder) {
+		httpx.Fail(w, http.StatusConflict, "invalid_link_order", "链接列表已变化，请刷新后重试")
+		return
+	}
+	if err != nil {
+		slogx.Error("保存链接顺序失败", "categoryId", req.CategoryID, "err", err)
+		httpx.Fail(w, http.StatusInternalServerError, "internal", "保存顺序失败")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // --- tokens ---
 
 func (a *API) GetToken(w http.ResponseWriter, r *http.Request) {

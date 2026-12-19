@@ -191,6 +191,40 @@ func (s *Store) DeleteLink(id int64) error {
 	return err
 }
 
+var ErrInvalidLinkOrder = errors.New("invalid link order")
+
+func (s *Store) ReorderLinks(categoryID int64, ids []int64) error {
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var count int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM link WHERE category_id = ?`, categoryID).Scan(&count); err != nil {
+		return err
+	}
+	if count != len(ids) {
+		return ErrInvalidLinkOrder
+	}
+	now := time.Now().UnixMilli()
+	for index, id := range ids {
+		result, err := tx.Exec(`UPDATE link SET sort = ?, updated_at = ? WHERE id = ? AND category_id = ?`,
+			(index+1)*10, now, id, categoryID)
+		if err != nil {
+			return err
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected != 1 {
+			return ErrInvalidLinkOrder
+		}
+	}
+	return tx.Commit()
+}
+
 // BatchDeleteLinks deletes multiple links by ID.
 func (s *Store) BatchDeleteLinks(ids []int64) (int64, error) {
 	if len(ids) == 0 {

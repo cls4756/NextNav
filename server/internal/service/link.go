@@ -205,6 +205,11 @@ func (s *Service) UpdateLink(id int64, input UpdateLinkInput) (*LinkDTO, error) 
 	iconURL := cur.IconURL
 	if input.IconURL != nil {
 		iconURL = cleanIconURL(input.IconURL)
+		if iconURL != nil && (cur.IconURL == nil || *iconURL != *cur.IconURL) &&
+			(input.IconPath == nil || (cur.IconPath != nil && *input.IconPath == *cur.IconPath)) {
+			iconPath = nil
+			iconSource = nil
+		}
 	}
 
 	l := &store.Link{
@@ -235,7 +240,7 @@ func (s *Service) UpdateLink(id int64, input UpdateLinkInput) (*LinkDTO, error) 
 			return nil, err
 		}
 	}
-	if input.IconPath != nil && cur.IconPath != nil && *cur.IconPath != "" &&
+	if cur.IconPath != nil && *cur.IconPath != "" &&
 		(iconPath == nil || *iconPath != *cur.IconPath) {
 		s.CleanupIconIfUnreferenced(*cur.IconPath)
 	}
@@ -257,6 +262,20 @@ func (s *Service) DeleteLink(id int64) error {
 		s.CleanupIconIfUnreferenced(*l.IconPath)
 	}
 	return nil
+}
+
+func (s *Service) ReorderLinks(categoryID int64, ids []int64) error {
+	if categoryID <= 0 || len(ids) == 0 {
+		return store.ErrInvalidLinkOrder
+	}
+	seen := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			return store.ErrInvalidLinkOrder
+		}
+		seen[id] = true
+	}
+	return s.store.ReorderLinks(categoryID, ids)
 }
 
 func (s *Service) toLinkDTO(l *store.Link) (*LinkDTO, error) {

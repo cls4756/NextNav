@@ -28,6 +28,7 @@ import { buildCategoryTree } from '@/lib/category-tree'
 import { initialGroupOpenState, mergeGroupOpenState, toggleGroupOpenState } from '@/lib/category-expand'
 import { AnnouncementBar } from '@/components/AnnouncementBar'
 import { LinkCard } from '@/components/LinkCard'
+import { useLinkReorder } from '@/hooks/useLinkReorder'
 import { CategoryIcon } from '@/components/CategoryIcon'
 import { CategoryContextMenu } from '@/components/CategoryContextMenu'
 import { CategoryDialog, type CategoryDialogData } from '@/components/admin/CategoryDialog'
@@ -127,6 +128,7 @@ export function HomePage() {
   const invalidate = useInvalidateNavigationData()
   const refreshData = useRefreshNavigationData()
   const isAdmin = me?.auth === 'admin'
+  const linkReorder = useLinkReorder(data?.groups ?? [], isAdmin, invalidate)
 
   // 站内搜索固定在首位，其后为管理端配置的外部搜索引擎。
   const searchEngines = useMemo(
@@ -170,9 +172,9 @@ export function HomePage() {
   const displayGroups = useMemo(
     () =>
       isMobile
-        ? filterGroupsForMobile(data?.groups ?? [], mobileDisplay.hiddenCategoryIds)
-        : data?.groups ?? [],
-    [data?.groups, isMobile, mobileDisplay.hiddenCategoryIds],
+        ? filterGroupsForMobile(linkReorder.groups, mobileDisplay.hiddenCategoryIds)
+        : linkReorder.groups,
+    [linkReorder.groups, isMobile, mobileDisplay.hiddenCategoryIds],
   )
 
   useEffect(() => {
@@ -1013,6 +1015,7 @@ export function HomePage() {
                 <LinkCard
                   key={link.id}
                   link={link}
+                  {...linkReorder.getCardProps(link)}
                   newTab={data.site.openInNewTab}
                   isAdmin={isAdmin}
                   variant='tile'
@@ -1096,6 +1099,7 @@ export function HomePage() {
                         <LinkCard
                           key={link.id}
                           link={link}
+                          {...linkReorder.getCardProps(link)}
                           newTab={data.site.openInNewTab}
                           isAdmin={isAdmin}
                           variant='card'
@@ -1213,6 +1217,7 @@ export function HomePage() {
                               <LinkCard
                                 key={link.id}
                                 link={link}
+                                {...linkReorder.getCardProps(link)}
                                 newTab={data.site.openInNewTab}
                                 isAdmin={isAdmin}
                                 variant='card'

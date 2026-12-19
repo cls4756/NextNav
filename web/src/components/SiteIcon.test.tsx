@@ -5,6 +5,9 @@ import { SiteIcon } from './SiteIcon'
 import { CategoryIcon } from './CategoryIcon'
 import { CategoryTreeSelect } from './CategoryTreeSelect'
 import { SiteBrand } from './SiteBrand'
+import { LinkForm } from './LinkDialog'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { api, type LinkDTO } from '@/lib/api'
 
 const { cachedImages, failedImages } = vi.hoisted(() => ({
   cachedImages: new Set<string>(),
@@ -51,6 +54,76 @@ class MockIntersectionObserver {
     )
   }
 }
+
+describe('编辑链接图标来源', () => {
+  const link: LinkDTO = {
+    id: 1, categoryId: 1, title: '站点', url: 'https://example.com',
+    backupUrl: null, description: null, iconUrl: '/icons/old.png', iconPath: 'icons/old.png',
+    customIconUrl: null, isPrivate: false, openInNewTab: null, skipCheck: false,
+    status: 'unknown', sort: 10, lastCheckedAt: null,
+  }
+  const customURL = 'https://example.com/actual-logo.png'
+
+  beforeEach(() => {
+    cachedImages.clear()
+    failedImages.clear()
+    cachedImages.add('/icons/old.png')
+    cachedImages.add(customURL)
+    MockIntersectionObserver.instances = []
+    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver)
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  function renderForm() {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    return render(
+      <QueryClientProvider client={queryClient}>
+        <LinkForm
+          link={link}
+          categories={[{ id: 1, name: '分类' }]}
+          faviconServiceUrl='/api/favicon/{domain}'
+          onSuccess={() => {}}
+          onClose={() => {}}
+        />
+      </QueryClientProvider>,
+    )
+  }
+
+  it('填写图标链接后立即切换预览，保存时清除旧图标路径', async () => {
+    const update = vi.spyOn(api, 'updateLink').mockResolvedValue({ ...link, iconUrl: customURL, iconPath: null })
+    const { container } = renderForm()
+    expect(container.querySelector('img[src="/icons/old.png"]')).not.toBeNull()
+    fireEvent.change(screen.getByLabelText('图标链接', { selector: 'input' }), { target: { value: customURL } })
+    await waitFor(() => expect(container.querySelector(`img[src="${customURL}"]`)).not.toBeNull())
+    expect(container.querySelector('img[src="/icons/old.png"]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({
+      iconUrl: customURL, iconPath: null,
+    })))
+  })
+
+  it('自动获取尚未完成时填写图标链接，不被迟到的抓取结果覆盖', async () => {
+    let finish!: (value: Awaited<ReturnType<typeof api.fetchMeta>>) => void
+    vi.spyOn(api, 'fetchMeta').mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    const update = vi.spyOn(api, 'updateLink').mockResolvedValue({ ...link, iconUrl: customURL, iconPath: null })
+    const { container } = renderForm()
+    fireEvent.click(screen.getByRole('button', { name: '自动获取' }))
+    fireEvent.change(screen.getByLabelText('图标链接', { selector: 'input' }), { target: { value: customURL } })
+    await act(async () => finish({
+      resolvedUrl: link.url, host: 'example.com', title: '', description: '', iconPath: 'icons/fetched.png',
+    }))
+    expect(container.querySelector(`img[src="${customURL}"]`)).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({
+      iconUrl: customURL, iconPath: null,
+    })))
+  })
+})
 
 describe('SiteIcon 图标地址变化', () => {
   beforeEach(() => {

@@ -101,6 +101,7 @@ export function LinkForm({
   const [uploadingIcon, setUploadingIcon] = useState(false)
   const [iconPickerOpen, setIconPickerOpen] = useState(false)
   const iconInputRef = useRef<HTMLInputElement>(null)
+  const iconSelectionVersion = useRef(0)
 
   // Uploads need an existing link, so new links stage the file until save.
   const [pendingIconFile, setPendingIconFile] = useState<File | null>(null)
@@ -110,6 +111,9 @@ export function LinkForm({
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
+    iconSelectionVersion.current += 1
+    const selectionVersion = iconSelectionVersion.current
+    setIconLink('')
 
     // 无论新建还是编辑，立即生成本地预览，提供 0 延迟视觉反馈
     if (stagedBlobUrl) {
@@ -125,7 +129,7 @@ export function LinkForm({
     setUploadingIcon(true)
     try {
       const updated = await api.uploadLinkIcon(link.id, file)
-      setIconPath(updated.iconPath || '')
+      if (selectionVersion === iconSelectionVersion.current) setIconPath(updated.iconPath || '')
     } catch (err: unknown) {
       notifyError(err, '图标上传失败')
     } finally {
@@ -134,6 +138,7 @@ export function LinkForm({
   }
 
   async function clearUploadedIcon() {
+    iconSelectionVersion.current += 1
     if (stagedBlobUrl) {
       URL.revokeObjectURL(stagedBlobUrl)
     }
@@ -155,13 +160,25 @@ export function LinkForm({
 
   // 复用图标库中已上传的文件：直接写入图标路径，保存时由服务端校验引用。
   function applyLibraryIcon(path: string) {
+    iconSelectionVersion.current += 1
     if (stagedBlobUrl) {
       URL.revokeObjectURL(stagedBlobUrl)
     }
     setPendingIconFile(null)
     setStagedBlobUrl(null)
     setIconPath(path)
+    setIconLink('')
     setIconPickerOpen(false)
+  }
+
+  function applyIconLink(value: string) {
+    iconSelectionVersion.current += 1
+    setIconLink(value)
+    if (!value.trim()) return
+    if (stagedBlobUrl) URL.revokeObjectURL(stagedBlobUrl)
+    setPendingIconFile(null)
+    setStagedBlobUrl(null)
+    setIconPath('')
   }
 
   const effectiveFaviconServiceUrl = faviconServiceUrl ?? settings?.site.faviconServiceUrl
@@ -185,10 +202,10 @@ export function LinkForm({
       notifyError('请先填写有效的网址')
       return
     }
-    setIconLink(generated)
+    applyIconLink(generated)
   }
 
-  // 预览：上传的图标实心展示，其余来源（图标链接、站点图标服务兜底）淡显，均无则灰色占位。
+  // 本地图标与图标链接正常预览，站点图标服务兜底淡显。
   const uploadedIconUrl = stagedBlobUrl ?? (iconPath ? `/${iconPath.replace(/^\//, '')}` : null)
   const previewIconUrl =
     uploadedIconUrl || iconLink.trim() || formatFaviconUrl(effectiveFaviconServiceUrl, previewTargetUrl)
@@ -196,13 +213,14 @@ export function LinkForm({
   async function handleAutoFetch() {
     const trimmed = url.trim()
     if (!trimmed) return
+    const selectionVersion = iconSelectionVersion.current
     setIsFetchingMeta(true)
     try {
       const meta = await api.fetchMeta(trimmed)
       if (meta.title && !title) setTitle(meta.title)
       if (meta.description && !description) setDescription(meta.description)
       if (meta.resolvedUrl && trimmed !== meta.resolvedUrl) setUrl(meta.resolvedUrl)
-      if (meta.iconPath) {
+      if (meta.iconPath && !iconLink.trim() && selectionVersion === iconSelectionVersion.current) {
         setIconPath(meta.iconPath)
       }
     } catch {
@@ -392,7 +410,7 @@ export function LinkForm({
               <div
                 className={cn(
                   'flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-muted/30',
-                  !uploadedIconUrl && 'opacity-50',
+                  !uploadedIconUrl && !iconLink.trim() && 'opacity-50',
                 )}
               >
                 <SiteIcon name={title || '?'} url={url} iconUrl={previewIconUrl} size={40} />
@@ -453,21 +471,13 @@ export function LinkForm({
           </div>
         </Field>
 
-        <Field
-          label={
-            <>
-              图标链接
-              <FieldHint>可留空，仅支持 https</FieldHint>
-            </>
-          }
-          htmlFor='link-form-icon-link'
-        >
+        <Field label='图标链接' htmlFor='link-form-icon-link'>
           <div className='flex items-center gap-2'>
             <Input
               id='link-form-icon-link'
               value={iconLink}
-              onChange={(e) => setIconLink(e.target.value)}
-              placeholder='https://...'
+              onChange={(e) => applyIconLink(e.target.value)}
+              placeholder='填写图片链接，预览后保存'
               className='flex-1'
             />
             <DropdownMenu>

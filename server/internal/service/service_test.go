@@ -33,6 +33,135 @@ func newTestService(t *testing.T) (*service.Service, *store.Store) {
 	return service.New(st), st
 }
 
+func TestReorderLinks(t *testing.T) {
+	svc, st := newTestService(t)
+	rootID, err := svc.CreateCategory(service.CreateCategoryInput{Name: "分组"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	categoryID, err := svc.CreateCategory(service.CreateCategoryInput{Name: "子分类", ParentID: &rootID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	for _, title := range []string{"第一条", "第二条", "第三条"} {
+		link, err := svc.CreateLink(service.CreateLinkInput{
+			CategoryID: categoryID, Title: title, URL: "https://example.com/" + title,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, link.ID)
+	}
+	other, err := svc.CreateLink(service.CreateLinkInput{
+		CategoryID: rootID, Title: "其他分类", URL: "https://example.com/other",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name       string
+		categoryID int64
+		ids        []int64
+	}{
+		{name: "空列表", categoryID: categoryID},
+		{name: "无效分类", ids: ids},
+		{name: "遗漏链接", categoryID: categoryID, ids: ids[:2]},
+		{name: "重复链接", categoryID: categoryID, ids: []int64{ids[0], ids[0], ids[2]}},
+		{name: "无效ID", categoryID: categoryID, ids: []int64{ids[0], 0, ids[2]}},
+		{name: "跨分类回滚", categoryID: categoryID, ids: []int64{ids[2], ids[1], other.ID}},
+		{name: "不存在链接回滚", categoryID: categoryID, ids: []int64{ids[2], ids[1], 999999}},
+		{name: "不存在分类", categoryID: 999999, ids: ids},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if err := svc.ReorderLinks(test.categoryID, test.ids); !errors.Is(err, store.ErrInvalidLinkOrder) {
+				t.Fatalf("期望排序校验错误，得到 %v", err)
+			}
+			for _, id := range ids {
+				link, err := st.GetLink(id)
+				if err != nil || link.Sort != 10 {
+					t.Fatalf("失败后原顺序被修改：%+v，%v", link, err)
+				}
+			}
+		})
+	}
+	reordered := []int64{ids[2], ids[0], ids[1]}
+	if err := svc.ReorderLinks(categoryID, reordered); err != nil {
+		t.Fatal(err)
+	}
+	for index, id := range reordered {
+		link, err := svc.GetLinkDTO(id)
+		if err != nil || link.Sort != int64((index+1)*10) || link.CategoryID != categoryID {
+			t.Fatalf("排序未持久化：%+v，%v", link, err)
+		}
+	}
+	home, err := svc.GetHome(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for index, link := range home.Groups[0].Categories[0].Links {
+		if link.ID != reordered[index] {
+			t.Fatalf("首页顺序错误：%+v", home.Groups)
+		}
+	}
+	if link, err := st.GetLink(other.ID); err != nil || link.Sort != 10 {
+		t.Fatalf("其他分类排序被修改：%+v，%v", link, err)
+	}
+}
+
+func TestUpdateCustomIconReplacesPreviousIcon(t *testing.T) {
+	svc, _ := newTestService(t)
+	categoryID, err := svc.CreateCategory(service.CreateCategoryInput{Name: "分类"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := svc.SaveIconContent(samplePNG, "old.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := svc.CreateLink(service.CreateLinkInput{
+		CategoryID: categoryID, Title: "站点", URL: "https://example.com", IconPath: &path,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	customURL := "https://example.com/actual-logo.png"
+	updated, err := svc.UpdateLink(link.ID, service.UpdateLinkInput{IconURL: &customURL, IconPath: &path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.IconURL == nil || *updated.IconURL != customURL || updated.IconPath != nil {
+		t.Fatalf("自定义链接未替换旧图标：%+v", updated)
+	}
+	home, err := svc.GetHome(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if icon := home.Groups[0].Links[0].IconURL; icon == nil || *icon != customURL {
+		t.Fatalf("首页未使用自定义图标：%v", icon)
+	}
+	newPath, err := svc.SaveIconContent(samplePNG, "new.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	uploaded, err := svc.SetLinkIcon(link.ID, &newPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if uploaded.IconURL == nil || *uploaded.IconURL != "/"+newPath {
+		t.Fatalf("后续上传的图标未生效：%+v", uploaded)
+	}
+	nextURL := "https://example.com/next-logo.png"
+	replaced, err := svc.UpdateLink(link.ID, service.UpdateLinkInput{IconURL: &nextURL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replaced.IconURL == nil || *replaced.IconURL != nextURL || replaced.IconPath != nil {
+		t.Fatalf("仅修改图标链接未替换旧图标：%+v", replaced)
+	}
+}
+
 func TestCookieKeyPersistsAndRotates(t *testing.T) {
 	svc, st := newTestService(t)
 	if err := svc.InitAdmin("admin", "oldpass123", false); err != nil {
