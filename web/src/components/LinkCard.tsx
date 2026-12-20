@@ -43,6 +43,8 @@ interface LinkCardProps {
   dragHandleProps?: ButtonHTMLAttributes<HTMLButtonElement>
   isDragging?: boolean
   isDropTarget?: boolean
+  dragOverlaySize?: { width: number; height: number } | null
+  attachDragOverlay?: (node: HTMLDivElement | null) => void
 }
 
 export function LinkCard({
@@ -57,6 +59,8 @@ export function LinkCard({
   dragHandleProps,
   isDragging,
   isDropTarget,
+  dragOverlaySize,
+  attachDragOverlay,
 }: LinkCardProps) {
   const isTile = variant === 'tile'
   const tileIconSize = TILE_ICON_SIZE[tileColumns ?? DEFAULT_TILE_COLUMNS] ?? TILE_ICON_SIZE[DEFAULT_TILE_COLUMNS]
@@ -114,94 +118,116 @@ export function LinkCard({
   return (
     <div
       data-link-id={link.id}
-      className={`group/link relative min-w-0 rounded-2xl transition-[transform,box-shadow,background-color] duration-150 ease-out ${
+      style={isDragging && dragOverlaySize ? dragOverlaySize : undefined}
+      className={`group/link relative min-w-0 rounded-2xl transition-[box-shadow,background-color] duration-150 ease-out ${
         isDragging
-          ? 'z-20 -translate-y-0.5 scale-[1.015] bg-white/95 shadow-[0_12px_28px_rgba(0,0,0,0.14)] ring-2 ring-primary/60 dark:bg-[#20232a]/95 dark:shadow-[0_12px_28px_rgba(0,0,0,0.4)]'
+          ? 'bg-primary/[0.04] ring-1 ring-inset ring-primary/25'
           : isDropTarget
-            ? 'bg-white/70 ring-2 ring-primary/45 dark:bg-white/[0.04]'
+            ? 'bg-primary/[0.06] ring-2 ring-primary/45 dark:bg-primary/[0.08]'
             : ''
       }`}
     >
-      <Tooltip delayDuration={400}>
-        <TooltipTrigger asChild>
-          <a
-            draggable={false}
-            href={link.url}
-            target={openInNewTab ? '_blank' : undefined}
-            rel={openInNewTab ? 'noopener noreferrer' : undefined}
-            onContextMenuCapture={onContextMenu}
-            onClick={(e) => {
-              if (consumeLongPress()) e.preventDefault()
-            }}
-            {...longPressHandlers}
-            className={`${isTile ? TILE_LINK_CLASS : CARD_LINK_CLASS} long-press-target h-full [&>*]:pointer-events-none`}
-          >
+      <div
+        ref={isDragging ? attachDragOverlay : undefined}
+        style={isDragging && dragOverlaySize ? dragOverlaySize : undefined}
+        className={
+          isDragging
+            ? 'fixed left-0 top-0 z-[100] cursor-grabbing pointer-events-none will-change-transform'
+            : 'relative h-full w-full'
+        }
+      >
+        <Tooltip delayDuration={400}>
+          <TooltipTrigger asChild>
             <div
-              className={
-                isTile
-                  ? 'relative flex shrink-0 items-center justify-center rounded-2xl bg-white p-1.5 shadow-[0_1px_3px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] ring-1 ring-black/[0.04] dark:bg-zinc-800 dark:shadow-none dark:ring-white/[0.08]'
-                  : 'relative flex size-10 shrink-0 items-center justify-center'
-              }
-              style={isTile ? { width: tileIconSize + 12, height: tileIconSize + 12 } : undefined}
+              data-link-content
+              className={`h-full w-full ${
+                isDragging ? 'scale-[1.03] transition-transform duration-150 ease-out' : ''
+              }`}
             >
-              <SiteIcon
-                name={link.title}
-                url={link.url}
-                iconUrl={link.iconUrl}
-                size={isTile ? tileIconSize : 40}
-                shape={isTile ? 'squircle' : 'circle'}
-              />
-              <StatusDot status={link.status} />
-            </div>
+              <a
+                draggable={false}
+                href={link.url}
+                target={openInNewTab ? '_blank' : undefined}
+                rel={openInNewTab ? 'noopener noreferrer' : undefined}
+                onContextMenuCapture={onContextMenu}
+                onClick={(e) => {
+                  if (consumeLongPress()) e.preventDefault()
+                }}
+                {...longPressHandlers}
+                className={`${isTile ? TILE_LINK_CLASS : CARD_LINK_CLASS} long-press-target h-full [&>*]:pointer-events-none ${
+                  isDragging
+                    ? 'shadow-[0_22px_48px_rgba(0,0,0,0.22)] ring-2 ring-primary/60 dark:shadow-[0_22px_48px_rgba(0,0,0,0.55)]'
+                    : ''
+                }`}
+              >
+              <div
+                className={
+                  isTile
+                    ? 'relative flex shrink-0 items-center justify-center rounded-2xl bg-white p-1.5 shadow-[0_1px_3px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] ring-1 ring-black/[0.04] dark:bg-zinc-800 dark:shadow-none dark:ring-white/[0.08]'
+                    : 'relative flex size-10 shrink-0 items-center justify-center'
+                }
+                style={isTile ? { width: tileIconSize + 12, height: tileIconSize + 12 } : undefined}
+              >
+                <SiteIcon
+                  name={link.title}
+                  url={link.url}
+                  iconUrl={link.iconUrl}
+                  size={isTile ? tileIconSize : 40}
+                  shape={isTile ? 'squircle' : 'circle'}
+                />
+                <StatusDot status={link.status} />
+              </div>
 
-            {isTile ? (
-              <span className='w-full truncate text-center text-xs font-medium leading-4 text-zinc-600 dark:text-zinc-300'>
-                {link.title}
-              </span>
-            ) : (
-              <div className='min-w-0 flex-1 pr-1'>
-                <div className='flex items-center gap-1.5'>
-                  <span className='truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100'>
-                    {link.title}
-                  </span>
-                  {link.isPrivate ? (
-                    <span title='私有链接'>
-                      <Lock className='size-3 shrink-0 text-zinc-400' />
+              {isTile ? (
+                <span className='w-full truncate text-center text-xs font-medium leading-4 text-zinc-600 dark:text-zinc-300'>
+                  {link.title}
+                </span>
+              ) : (
+                <div className='min-w-0 flex-1 pr-1'>
+                  <div className='flex items-center gap-1.5'>
+                    <span className='truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100'>
+                      {link.title}
                     </span>
+                    {link.isPrivate ? (
+                      <span title='私有链接'>
+                        <Lock className='size-3 shrink-0 text-zinc-400' />
+                      </span>
+                    ) : null}
+                  </div>
+                  {link.description ? (
+                    <p
+                      ref={descriptionRef}
+                      className='truncate text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-normal'
+                    >
+                      {link.description}
+                    </p>
                   ) : null}
                 </div>
-                {link.description ? (
-                  <p
-                    ref={descriptionRef}
-                    className='truncate text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-normal'
-                  >
-                    {link.description}
-                  </p>
-                ) : null}
-              </div>
-            )}
-          </a>
-        </TooltipTrigger>
-        <TooltipContent side='top' sideOffset={8} className='max-w-[260px] space-y-1 break-words text-left'>
-          <span className='block font-medium'>{linkHost(link.url)}</span>
-          {descriptionTruncated && link.description ? (
-            <span className='block text-primary-foreground/70'>{link.description}</span>
-          ) : null}
-        </TooltipContent>
-      </Tooltip>
+              )}
+              </a>
+            </div>
+          </TooltipTrigger>
+          <TooltipContent side='top' sideOffset={8} className='max-w-[260px] space-y-1 break-words text-left'>
+            <span className='block font-medium'>{linkHost(link.url)}</span>
+            {descriptionTruncated && link.description ? (
+              <span className='block text-primary-foreground/70'>{link.description}</span>
+            ) : null}
+          </TooltipContent>
+        </Tooltip>
 
-      {isAdmin && dragHandleProps && (
-        <button
-          {...dragHandleProps}
-          type='button'
-          aria-label={`调整 ${link.title} 的顺序`}
-          title='拖拽排序，方向键微调'
-          style={{ touchAction: 'none' }}
-          className='absolute right-0 top-0 z-10 flex size-7 cursor-grab items-center justify-center rounded-lg bg-white/90 text-zinc-400 opacity-100 transition-opacity hover:text-zinc-700 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:cursor-grabbing disabled:cursor-wait disabled:opacity-30 md:opacity-0 md:group-hover/link:opacity-100 dark:bg-zinc-900/90 dark:hover:text-zinc-200'
-        >
-          <GripVertical className='size-4' />
-        </button>
-      )}
+        {isAdmin && dragHandleProps && (
+          <button
+            {...dragHandleProps}
+            type='button'
+            aria-label={`调整 ${link.title} 的顺序`}
+            title='拖拽排序，方向键微调'
+            style={{ touchAction: 'none' }}
+            className='absolute right-0 top-0 z-10 flex size-7 cursor-grab items-center justify-center rounded-lg bg-white/90 text-zinc-400 opacity-100 transition-opacity hover:text-zinc-700 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:cursor-grabbing disabled:cursor-wait disabled:opacity-30 md:opacity-0 md:group-hover/link:opacity-100 dark:bg-zinc-900/90 dark:hover:text-zinc-200'
+          >
+            <GripVertical className='size-4' />
+          </button>
+        )}
+      </div>
 
       {menuPos && (
         <div

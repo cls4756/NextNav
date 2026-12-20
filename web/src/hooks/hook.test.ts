@@ -142,7 +142,6 @@ describe('useLongPress', () => {
 })
 
 describe('useLinkReorder', () => {
-  const originalElementFromPoint = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')
   const makeLink = (id: number, categoryId = 1): LinkDTO => ({
     id, categoryId, title: `链接 ${id}`, url: `https://example.com/${id}`,
     backupUrl: null, description: null, iconUrl: null, isPrivate: false,
@@ -156,22 +155,73 @@ describe('useLinkReorder', () => {
   const key = (value: string) => ({
     key: value, preventDefault: vi.fn(),
   }) as unknown as KeyboardEvent<HTMLButtonElement>
-  const pointer = () => ({
-    button: 0, isPrimary: true, pointerId: 1, clientX: 10, clientY: 10,
-    preventDefault: vi.fn(), stopPropagation: vi.fn(),
-    currentTarget: { focus: vi.fn(), setPointerCapture: vi.fn() },
-  }) as unknown as PointerEvent<HTMLButtonElement>
-  const target = (id: number) => {
-    const element = document.createElement('div')
-    element.dataset.linkId = String(id)
-    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => element })
+
+  const rect = (left: number, top: number, width = 160, height = 64) => ({
+    left, top, width, height, right: left + width, bottom: top + height,
+    x: left, y: top, toJSON: () => {},
+  }) as DOMRect
+
+  const cards = new Map<number, ReturnType<typeof createCard>>()
+
+  function createCard(id: number, width = 160, height = 64) {
+    const card = document.createElement('div')
+    card.dataset.linkId = String(id)
+    const content = document.createElement('div')
+    content.dataset.linkContent = ''
+    content.animate = vi.fn(() => ({
+      cancel: vi.fn(),
+      onfinish: null,
+    }) as unknown as Animation)
+    card.appendChild(content)
+    document.body.appendChild(card)
+    return { card, content, width, height }
   }
+
+  const setSlotPosition = (id: number, left: number, top: number) => {
+    const item = cards.get(id)
+    if (!item) return
+    item.card.getBoundingClientRect = vi.fn(() => rect(left, top, item.width, item.height))
+    item.content.getBoundingClientRect = vi.fn(() => rect(left, top, item.width, item.height))
+  }
+
+  const pointerDown = (id: number, x: number, y: number) => {
+    const item = cards.get(id)
+    if (!item) throw new Error(`card ${id} not found`)
+    const event = {
+      button: 0, isPrimary: true, pointerId: 1, clientX: x, clientY: y,
+      preventDefault: vi.fn(), stopPropagation: vi.fn(),
+      currentTarget: {
+        closest: () => item.card,
+        focus: vi.fn(),
+        setPointerCapture: vi.fn(),
+      },
+    } as unknown as PointerEvent<HTMLButtonElement>
+    return event
+  }
+
+  const dispatchPointer = (type: 'pointermove' | 'pointerup' | 'pointercancel', x: number, y: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true })
+    Object.defineProperties(event, {
+      clientX: { value: x },
+      clientY: { value: y },
+      pointerId: { value: 1 },
+    })
+    window.dispatchEvent(event)
+  }
+
+  beforeEach(() => {
+    cards.clear()
+    document.body.innerHTML = ''
+    ;[1, 2, 3, 4].forEach((id) => cards.set(id, createCard(id)))
+    setSlotPosition(1, 0, 0)
+    setSlotPosition(2, 160, 0)
+    setSlotPosition(3, 320, 0)
+    setSlotPosition(4, 480, 0)
+  })
 
   afterEach(() => {
     vi.restoreAllMocks()
-    vi.unstubAllGlobals()
-    if (originalElementFromPoint) Object.defineProperty(document, 'elementFromPoint', originalElementFromPoint)
-    else Reflect.deleteProperty(document, 'elementFromPoint')
+    document.body.innerHTML = ''
   })
 
   it('访客不提供拖拽入口，退出登录恢复服务端数据', async () => {
@@ -221,28 +271,70 @@ describe('useLinkReorder', () => {
   it('拖拽过程中实时预览顺序，释放时保存最终结果', async () => {
     const save = vi.spyOn(api, 'reorderLinks').mockResolvedValue()
     const { result } = renderHook(() => useLinkReorder(groups, true, async () => {}))
-    act(() => result.current.getCardProps(links[0]).dragHandleProps?.onPointerDown(pointer()))
-    target(3)
-    act(() => result.current.getCardProps(links[0]).dragHandleProps?.onPointerMove(pointer()))
+    act(() => result.current.getCardProps(links[0]).dragHandleProps?.onPointerDown(pointerDown(1, 10, 10)))
+    act(() => dispatchPointer('pointermove', 330, 20))
     expect(result.current.groups[0].links.map((link) => link.id)).toEqual([2, 3, 1])
     expect(result.current.getCardProps(links[2]).isDropTarget).toBe(true)
     expect(save).not.toHaveBeenCalled()
 
-    await act(async () => result.current.getCardProps(links[0]).dragHandleProps?.onPointerUp(pointer()))
+    await act(async () => dispatchPointer('pointerup', 330, 20))
     expect(save).toHaveBeenCalledWith(1, [2, 3, 1])
     expect(result.current.groups[0].links.map((link) => link.id)).toEqual([2, 3, 1])
 
-    act(() => result.current.getCardProps(links[1]).dragHandleProps?.onPointerDown(pointer()))
-    target(1)
-    act(() => result.current.getCardProps(links[1]).dragHandleProps?.onPointerMove(pointer()))
+    setSlotPosition(2, 0, 0)
+    setSlotPosition(3, 160, 0)
+    setSlotPosition(1, 320, 0)
+    act(() => result.current.getCardProps(links[1]).dragHandleProps?.onPointerDown(pointerDown(2, 170, 10)))
+    act(() => dispatchPointer('pointermove', 330, 20))
     expect(result.current.groups[0].links.map((link) => link.id)).toEqual([3, 1, 2])
-    act(() => result.current.getCardProps(links[1]).dragHandleProps?.onPointerCancel())
+    act(() => dispatchPointer('pointercancel', 330, 20))
     expect(result.current.groups[0].links.map((link) => link.id)).toEqual([2, 3, 1])
 
-    act(() => result.current.getCardProps(links[1]).dragHandleProps?.onPointerDown(pointer()))
-    target(4)
-    await act(async () => result.current.getCardProps(links[1]).dragHandleProps?.onPointerUp(pointer()))
+    act(() => result.current.getCardProps(links[1]).dragHandleProps?.onPointerDown(pointerDown(2, 170, 10)))
+    await act(async () => dispatchPointer('pointerup', 630, 20))
     expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('支持从后向前反向拖拽并连续跨越多个槽位', async () => {
+    const save = vi.spyOn(api, 'reorderLinks').mockResolvedValue()
+    const { result } = renderHook(() => useLinkReorder(groups, true, async () => {}))
+
+    act(() => result.current.getCardProps(links[2]).dragHandleProps?.onPointerDown(pointerDown(3, 330, 10)))
+    act(() => dispatchPointer('pointermove', 170, 20))
+    expect(result.current.groups[0].links.map((link) => link.id)).toEqual([1, 3, 2])
+    act(() => dispatchPointer('pointermove', 10, 20))
+    expect(result.current.groups[0].links.map((link) => link.id)).toEqual([3, 1, 2])
+    act(() => dispatchPointer('pointermove', 170, 20))
+    expect(result.current.groups[0].links.map((link) => link.id)).toEqual([1, 3, 2])
+
+    await act(async () => dispatchPointer('pointerup', 170, 20))
+    expect(save).toHaveBeenCalledWith(1, [1, 3, 2])
+  })
+
+  it('拖动浮层跟随指针，换位卡片触发过渡动画', async () => {
+    const save = vi.spyOn(api, 'reorderLinks').mockResolvedValue()
+    const { result } = renderHook(() => useLinkReorder(groups, true, async () => {}))
+    const overlay = document.createElement('div')
+    result.current.getCardProps(links[0]).attachDragOverlay?.(overlay)
+    const movedCard = cards.get(3)!
+    const positions = [rect(320, 0), rect(160, 0)]
+    movedCard.content.getBoundingClientRect = vi.fn(() => positions.shift() ?? rect(160, 0))
+
+    act(() => result.current.getCardProps(links[0]).dragHandleProps?.onPointerDown(pointerDown(1, 30, 10)))
+    act(() => dispatchPointer('pointermove', 350, 30))
+
+    expect(overlay.style.transform).toBe('translate3d(320px, 20px, 0)')
+    expect(movedCard.content.animate).toHaveBeenCalledWith(
+      [
+        { transform: 'translate3d(160px, 0px, 0)' },
+        { transform: 'translate3d(0, 0, 0)' },
+      ],
+      { duration: 220, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+    )
+
+    await act(async () => dispatchPointer('pointerup', 350, 30))
+    expect(overlay.style.transform).toBe('')
+    expect(save).toHaveBeenCalled()
   })
 })
 
