@@ -3,9 +3,143 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useCopyFeedback } from './useCopyFeedback'
 import { useDebouncedValue } from './useDebouncedValue'
+import { useLongPress } from './useLongPress'
 import { useLinkReorder } from './useLinkReorder'
 import { api, type GroupDTO, type LinkDTO } from '@/lib/api'
-import type { KeyboardEvent, PointerEvent } from 'react'
+import type { KeyboardEvent, MouseEvent, PointerEvent, TouchEvent } from 'react'
+
+describe('useLongPress', () => {
+  const pointer = (overrides: Partial<PointerEvent> = {}) => ({
+    pointerType: 'touch',
+    isPrimary: true,
+    clientX: 10,
+    clientY: 20,
+    preventDefault: vi.fn(),
+    stopPropagation: vi.fn(),
+    ...overrides,
+  }) as unknown as PointerEvent
+  const contextMenu = (overrides: Partial<MouseEvent> = {}) => ({
+    clientX: 12,
+    clientY: 24,
+    preventDefault: vi.fn(),
+    stopPropagation: vi.fn(),
+    nativeEvent: {},
+    ...overrides,
+  }) as unknown as MouseEvent<HTMLElement>
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('触屏长按达到阈值后回调，抬起或卸载会取消计时', () => {
+    const onLongPress = vi.fn()
+    const { result, unmount } = renderHook(() => useLongPress(onLongPress, 700))
+
+    act(() => result.current.onPointerDown(pointer()))
+    act(() => vi.advanceTimersByTime(699))
+    expect(onLongPress).not.toHaveBeenCalled()
+
+    act(() => vi.advanceTimersByTime(1))
+    expect(onLongPress).toHaveBeenCalledWith({ x: 10, y: 20 })
+    expect(result.current.consumeLongPress()).toBe(true)
+    expect(result.current.consumeLongPress()).toBe(false)
+
+    act(() => result.current.onPointerDown(pointer({ clientX: 2, clientY: 3 })))
+    act(() => result.current.onPointerUp(pointer({ clientX: 2, clientY: 3 })))
+    act(() => vi.advanceTimersByTime(700))
+    expect(onLongPress).toHaveBeenCalledTimes(1)
+
+    act(() => result.current.onPointerDown(pointer({ clientX: 4, clientY: 5 })))
+    unmount()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('移动超过阈值取消当前长按，鼠标按下不进入触摸计时', () => {
+    const onLongPress = vi.fn()
+    const { result } = renderHook(() => useLongPress(onLongPress, 700, 10))
+
+    act(() => result.current.onPointerDown(pointer()))
+    act(() => result.current.onPointerMove(pointer({ clientX: 30, clientY: 20 })))
+    act(() => vi.advanceTimersByTime(700))
+    expect(onLongPress).not.toHaveBeenCalled()
+
+    act(() => result.current.onPointerDown(pointer({ pointerType: 'mouse' })))
+    act(() => vi.advanceTimersByTime(700))
+    expect(onLongPress).not.toHaveBeenCalled()
+  })
+
+  it('接管原生 contextmenu，触屏来源只处理一次并阻止默认菜单', () => {
+    const onLongPress = vi.fn()
+    const { result } = renderHook(() => useLongPress(onLongPress))
+    const first = contextMenu({
+      nativeEvent: { pointerType: 'touch' } as unknown as MouseEvent['nativeEvent'],
+    })
+    const second = contextMenu()
+
+    act(() => result.current.onPointerDown(pointer()))
+    act(() => result.current.onContextMenu(first))
+    act(() => result.current.onContextMenu(second))
+
+    expect(first.preventDefault).toHaveBeenCalledOnce()
+    expect(first.stopPropagation).toHaveBeenCalledOnce()
+    expect(second.preventDefault).toHaveBeenCalledOnce()
+    expect(onLongPress).toHaveBeenCalledTimes(1)
+    expect(onLongPress).toHaveBeenCalledWith({ x: 12, y: 24 })
+    expect(result.current.consumeLongPress()).toBe(true)
+  })
+
+  it('pointercancel 后到达的 contextmenu 仍识别为触屏并保留起点坐标', () => {
+    const onLongPress = vi.fn()
+    const { result } = renderHook(() => useLongPress(onLongPress))
+    const event = contextMenu({ clientX: 0, clientY: 0 })
+
+    act(() => result.current.onTouchStart({
+      touches: [{ clientX: 40, clientY: 50 }],
+    } as unknown as TouchEvent))
+    act(() => result.current.onPointerDown(pointer({ clientX: 40, clientY: 50 })))
+    act(() => result.current.onPointerCancel(pointer({ clientX: 40, clientY: 50 })))
+    act(() => result.current.onContextMenu(event))
+
+    expect(onLongPress).toHaveBeenCalledWith({ x: 40, y: 50 })
+    expect(result.current.consumeLongPress()).toBe(true)
+  })
+
+  it('触屏结束会取消计时，后续 contextmenu 仍视为触屏来源', () => {
+    const onLongPress = vi.fn()
+    const { result } = renderHook(() => useLongPress(onLongPress))
+
+    act(() => result.current.onTouchStart({
+      touches: [{ clientX: 5, clientY: 6 }],
+    } as unknown as TouchEvent))
+    act(() => result.current.onTouchEnd())
+    act(() => vi.advanceTimersByTime(700))
+    expect(onLongPress).not.toHaveBeenCalled()
+
+    const event = contextMenu()
+    act(() => result.current.onContextMenu(event))
+    expect(event.preventDefault).toHaveBeenCalledOnce()
+    expect(result.current.consumeLongPress()).toBe(true)
+  })
+
+  it('桌面右键保留自定义菜单并阻止浏览器原生菜单', () => {
+    const onLongPress = vi.fn()
+    const { result } = renderHook(() => useLongPress(onLongPress))
+    const event = contextMenu({
+      nativeEvent: { pointerType: 'mouse' } as unknown as MouseEvent['nativeEvent'],
+    })
+
+    act(() => result.current.onPointerDown(pointer({ pointerType: 'mouse' })))
+    act(() => result.current.onContextMenu(event))
+
+    expect(event.preventDefault).toHaveBeenCalledOnce()
+    expect(onLongPress).toHaveBeenCalledWith({ x: 12, y: 24 })
+    expect(result.current.consumeLongPress()).toBe(false)
+  })
+})
 
 describe('useLinkReorder', () => {
   const originalElementFromPoint = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')
@@ -84,21 +218,30 @@ describe('useLinkReorder', () => {
     expect(save).toHaveBeenCalledTimes(2)
   })
 
-  it('拖拽高亮目标并在释放时保存，取消或跨分类不提交', async () => {
+  it('拖拽过程中实时预览顺序，释放时保存最终结果', async () => {
     const save = vi.spyOn(api, 'reorderLinks').mockResolvedValue()
     const { result } = renderHook(() => useLinkReorder(groups, true, async () => {}))
     act(() => result.current.getCardProps(links[0]).dragHandleProps?.onPointerDown(pointer()))
     target(3)
     act(() => result.current.getCardProps(links[0]).dragHandleProps?.onPointerMove(pointer()))
+    expect(result.current.groups[0].links.map((link) => link.id)).toEqual([2, 3, 1])
     expect(result.current.getCardProps(links[2]).isDropTarget).toBe(true)
+    expect(save).not.toHaveBeenCalled()
+
     await act(async () => result.current.getCardProps(links[0]).dragHandleProps?.onPointerUp(pointer()))
     expect(save).toHaveBeenCalledWith(1, [2, 3, 1])
-    expect(result.current.getCardProps(links[0]).isDragging).toBe(false)
-    act(() => result.current.getCardProps(links[0]).dragHandleProps?.onPointerDown(pointer()))
-    act(() => result.current.getCardProps(links[0]).dragHandleProps?.onPointerCancel())
-    act(() => result.current.getCardProps(links[0]).dragHandleProps?.onPointerDown(pointer()))
+    expect(result.current.groups[0].links.map((link) => link.id)).toEqual([2, 3, 1])
+
+    act(() => result.current.getCardProps(links[1]).dragHandleProps?.onPointerDown(pointer()))
+    target(1)
+    act(() => result.current.getCardProps(links[1]).dragHandleProps?.onPointerMove(pointer()))
+    expect(result.current.groups[0].links.map((link) => link.id)).toEqual([3, 1, 2])
+    act(() => result.current.getCardProps(links[1]).dragHandleProps?.onPointerCancel())
+    expect(result.current.groups[0].links.map((link) => link.id)).toEqual([2, 3, 1])
+
+    act(() => result.current.getCardProps(links[1]).dragHandleProps?.onPointerDown(pointer()))
     target(4)
-    await act(async () => result.current.getCardProps(links[0]).dragHandleProps?.onPointerUp(pointer()))
+    await act(async () => result.current.getCardProps(links[1]).dragHandleProps?.onPointerUp(pointer()))
     expect(save).toHaveBeenCalledTimes(1)
   })
 })

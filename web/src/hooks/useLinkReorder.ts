@@ -7,27 +7,36 @@ export function useLinkReorder(groups: GroupDTO[], enabled: boolean, onSaved: ()
   const [optimistic, setOptimistic] = useState<{ source: GroupDTO[]; groups: GroupDTO[] } | null>(null)
   const [activeId, setActiveId] = useState<number | null>(null)
   const [targetId, setTargetId] = useState<number | null>(null)
+  const [dragPreview, setDragPreview] = useState<GroupDTO[] | null>(null)
   const [isSaving, setIsSaving] = useState(false)
+  const dragPreviewRef = useRef<GroupDTO[] | null>(null)
   const drag = useRef<{ link: LinkDTO; targetId: number | null; pointerId: number } | null>(null)
   const saving = useRef(false)
   const currentGroups = enabled && optimistic?.source === groups ? optimistic.groups : groups
 
+  const updateDragPreview = (next: GroupDTO[] | null) => {
+    dragPreviewRef.current = next
+    setDragPreview(next)
+  }
+
   const cancel = () => {
     drag.current = null
+    updateDragPreview(null)
     setActiveId(null)
     setTargetId(null)
   }
 
-  const save = async (sourceId: number, destinationId: number) => {
+  const save = async (categoryId: number, nextGroups: GroupDTO[]) => {
     if (!enabled || saving.current) return
-    const next = reorderGroupLinks(currentGroups, sourceId, destinationId)
-    if (!next) return
+    const currentIds = categoryLinks(currentGroups, categoryId).map((link) => link.id)
+    const nextIds = categoryLinks(nextGroups, categoryId).map((link) => link.id)
+    if (nextIds.length === 0 || nextIds.every((id, index) => id === currentIds[index])) return
     saving.current = true
     setIsSaving(true)
-    setOptimistic({ source: groups, groups: next.groups })
+    setOptimistic({ source: groups, groups: nextGroups })
     let persisted = false
     try {
-      await api.reorderLinks(next.categoryId, next.ids)
+      await api.reorderLinks(categoryId, nextIds)
       persisted = true
       await onSaved()
     } catch (error) {
@@ -44,8 +53,24 @@ export function useLinkReorder(groups: GroupDTO[], enabled: boolean, onSaved: ()
     if (!current || current.pointerId !== event.pointerId) return
     const element = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-link-id]')
     const id = Number(element?.dataset.linkId)
+    // 预览换位后源卡片会落在指针下方，保持当前预览避免目标反复切换。
+    if (id === current.link.id) return
+    if (id === current.targetId) return
+
     const valid = categoryLinks(currentGroups, current.link.categoryId).some((link) => link.id === id)
-    current.targetId = valid && id !== current.link.id ? id : null
+    if (!valid) {
+      current.targetId = null
+      updateDragPreview(null)
+      setTargetId(null)
+      return
+    }
+
+    // 基于当前预览顺序连续换位，指针回到已换位卡片时可直接还原顺序。
+    const base = dragPreviewRef.current ?? currentGroups
+    const next = reorderGroupLinks(base, current.link.id, id)
+    if (!next) return
+    current.targetId = id
+    updateDragPreview(next.groups)
     setTargetId(current.targetId)
   }
 
@@ -62,15 +87,18 @@ export function useLinkReorder(groups: GroupDTO[], enabled: boolean, onSaved: ()
         event.currentTarget.focus()
         event.currentTarget.setPointerCapture(event.pointerId)
         drag.current = { link, targetId: null, pointerId: event.pointerId }
+        updateDragPreview(null)
+        setTargetId(null)
         setActiveId(link.id)
       },
       onPointerMove: move,
       onPointerUp: (event: PointerEvent<HTMLButtonElement>) => {
         if (drag.current?.pointerId !== event.pointerId) return
         move(event)
-        const destinationId = drag.current?.targetId
+        const finalGroups = dragPreviewRef.current ?? currentGroups
+        const hasTarget = drag.current?.targetId != null
         cancel()
-        if (destinationId) void save(link.id, destinationId)
+        if (hasTarget) void save(link.categoryId, finalGroups)
       },
       onPointerCancel: cancel,
       onLostPointerCapture: cancel,
@@ -87,10 +115,13 @@ export function useLinkReorder(groups: GroupDTO[], enabled: boolean, onSaved: ()
         const links = categoryLinks(currentGroups, link.categoryId)
         const index = links.findIndex((item) => item.id === link.id)
         const destination = links[index + offset]
-        if (destination) void save(link.id, destination.id)
+        if (destination) {
+          const next = reorderGroupLinks(currentGroups, link.id, destination.id)
+          if (next) void save(next.categoryId, next.groups)
+        }
       },
     } : undefined,
   })
 
-  return { groups: currentGroups, getCardProps }
+  return { groups: dragPreview ?? currentGroups, getCardProps }
 }

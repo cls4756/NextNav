@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { SquarePen, Trash2 } from 'lucide-react'
 import {
   ContextMenu,
@@ -6,7 +6,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
-import { useLongPress } from '@/hooks/useLongPress'
+import { cn } from '@/lib/utils'
 
 interface CategoryContextMenuProps {
   children: ReactNode
@@ -23,18 +23,26 @@ export function CategoryContextMenu({
   onEdit,
   onDelete,
 }: CategoryContextMenuProps) {
-  const { consumeLongPress, ...longPressHandlers } = useLongPress(() => {}, 700, 0)
+  const suppressClickRef = useRef(false)
 
   return (
-    <ContextMenu>
+    <ContextMenu
+      onOpenChange={(open) => {
+        suppressClickRef.current = open
+      }}
+    >
       <ContextMenuTrigger asChild>
         <div
-          className={className}
-          onClick={() => {
-            // 移动端长按已打开菜单，跳过跟进的点击跳转
-            if (!consumeLongPress()) onClick?.()
+          className={cn('long-press-target', className)}
+          onClick={(event) => {
+            // 长按菜单弹出后跳过跟进的点击跳转
+            if (suppressClickRef.current) {
+              suppressClickRef.current = false
+              event.preventDefault()
+              return
+            }
+            onClick?.()
           }}
-          {...longPressHandlers}
         >
           {children}
         </div>

@@ -91,13 +91,9 @@ export function LinkCard({
     })
   }, [])
 
-  const handleContextMenu = (e: React.MouseEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    openMenuAt(e.clientX, e.clientY)
-  }
-
-  const { consumeLongPress, ...longPressHandlers } = useLongPress(({ x, y }) => openMenuAt(x, y))
+  const { consumeLongPress, onContextMenu, ...longPressHandlers } = useLongPress(({ x, y }) =>
+    openMenuAt(x, y)
+  )
 
   useEffect(() => {
     if (!menuPos) return
@@ -118,22 +114,27 @@ export function LinkCard({
   return (
     <div
       data-link-id={link.id}
-      className={`group/link relative min-w-0 rounded-2xl ${isDragging ? 'opacity-50' : ''} ${isDropTarget ? 'ring-2 ring-primary' : ''}`}
+      className={`group/link relative min-w-0 rounded-2xl transition-[transform,box-shadow,background-color] duration-150 ease-out ${
+        isDragging
+          ? 'z-20 -translate-y-0.5 scale-[1.015] bg-white/95 shadow-[0_12px_28px_rgba(0,0,0,0.14)] ring-2 ring-primary/60 dark:bg-[#20232a]/95 dark:shadow-[0_12px_28px_rgba(0,0,0,0.4)]'
+          : isDropTarget
+            ? 'bg-white/70 ring-2 ring-primary/45 dark:bg-white/[0.04]'
+            : ''
+      }`}
     >
       <Tooltip delayDuration={400}>
         <TooltipTrigger asChild>
           <a
-            draggable={dragHandleProps ? false : undefined}
+            draggable={false}
             href={link.url}
             target={openInNewTab ? '_blank' : undefined}
             rel={openInNewTab ? 'noopener noreferrer' : undefined}
-            onContextMenu={handleContextMenu}
+            onContextMenuCapture={onContextMenu}
             onClick={(e) => {
               if (consumeLongPress()) e.preventDefault()
             }}
             {...longPressHandlers}
-            style={{ WebkitTouchCallout: 'none' }}
-            className={`${isTile ? TILE_LINK_CLASS : CARD_LINK_CLASS} h-full`}
+            className={`${isTile ? TILE_LINK_CLASS : CARD_LINK_CLASS} long-press-target h-full [&>*]:pointer-events-none`}
           >
             <div
               className={

@@ -6,6 +6,8 @@ import { CategoryIcon } from './CategoryIcon'
 import { CategoryTreeSelect } from './CategoryTreeSelect'
 import { SiteBrand } from './SiteBrand'
 import { LinkForm } from './LinkDialog'
+import { LinkCard } from './LinkCard'
+import { CategoryContextMenu } from './CategoryContextMenu'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { api, type LinkDTO } from '@/lib/api'
 
@@ -337,5 +339,76 @@ describe('SiteBrand 展示方式', () => {
     )
     expect(screen.getByRole('img', { name: 'NextNav' }).getAttribute('src')).toBe('/favicon.svg')
     expect(screen.getByText('管理控制台')).toBeTruthy()
+  })
+})
+
+describe('移动端长按菜单', () => {
+  const link: LinkDTO = {
+    id: 1, categoryId: 1, title: '站点', url: 'https://example.com',
+    backupUrl: null, description: null, iconUrl: null, isPrivate: false,
+    openInNewTab: null, skipCheck: false, status: 'unknown', sort: 10, lastCheckedAt: null,
+  }
+
+  beforeEach(() => {
+    cachedImages.clear()
+    failedImages.clear()
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    })
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('链接长按打开自定义菜单，阻止原生菜单且长按后不跳转', () => {
+    vi.useFakeTimers()
+    const { container } = render(
+      <LinkCard link={link} newTab={false} onShowQR={() => {}} />
+    )
+    const anchor = container.querySelector('a')!
+    const contextMenuEvent = new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 120,
+      clientY: 160,
+    })
+    Object.defineProperty(contextMenuEvent, 'sourceCapabilities', {
+      configurable: true,
+      value: { firesTouchEvents: true },
+    })
+
+    fireEvent(anchor, contextMenuEvent)
+
+    expect(contextMenuEvent.defaultPrevented).toBe(true)
+    expect(screen.getByText('二维码')).toBeTruthy()
+
+    const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true })
+    fireEvent(anchor, clickEvent)
+    expect(clickEvent.defaultPrevented).toBe(true)
+  })
+
+  it('分类项长按弹出菜单后不触发点击跳转', () => {
+    vi.useFakeTimers()
+    const onClick = vi.fn()
+    const { container } = render(
+      <CategoryContextMenu onClick={onClick} onEdit={() => {}} onDelete={() => {}}>
+        <span>分类</span>
+      </CategoryContextMenu>
+    )
+    const trigger = container.firstElementChild as HTMLElement
+
+    fireEvent.contextMenu(trigger, { clientX: 20, clientY: 30 })
+    expect(screen.getByText('编辑分类')).toBeTruthy()
+    fireEvent.click(trigger)
+    expect(onClick).not.toHaveBeenCalled()
+
+    fireEvent.click(trigger)
+    expect(onClick).toHaveBeenCalledOnce()
   })
 })

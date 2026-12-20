@@ -29,6 +29,23 @@
   }
 }
 
+/* 屏蔽长按区域内的移动端原生菜单、文字选择与图片拖拽。 */
+.long-press-target,
+.long-press-target * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.long-press-target {
+  touch-action: manipulation;
+}
+
+.long-press-target :where(img, svg) {
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
 .toast-entry {
   animation: toast-in 180ms ease-out;
 }
