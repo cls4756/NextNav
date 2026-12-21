@@ -18,7 +18,7 @@ export default defineConfig({
     // Firefox 把可选主机权限放在 optional_permissions 中。
     ...(browser === 'firefox'
       ? {
-          optional_permissions: ['http://*/*', 'https://*/*'],
+          optional_permissions: ['http://*/*', 'https://*/*', 'bookmarks'],
           browser_specific_settings: {
             gecko: {
               id: 'nextnav@local',
@@ -27,7 +27,10 @@ export default defineConfig({
             },
           },
         }
-      : { optional_host_permissions: ['http://*/*', 'https://*/*'] }),
+      : {
+          optional_permissions: ['bookmarks'],
+          optional_host_permissions: ['http://*/*', 'https://*/*'],
+        }),
     action: {
       default_title: 'NextNav',
     },

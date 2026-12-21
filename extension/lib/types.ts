@@ -48,3 +48,13 @@ export interface CreateLinkInput {
   iconPath?: string | null
   isPrivate?: boolean
 }
+
+export interface BatchCreateLinkInput {
+  title: string
+  url: string
+}
+
+export interface BatchCreateLinkResult {
+  createdCount: number
+  skippedCount: number
+}

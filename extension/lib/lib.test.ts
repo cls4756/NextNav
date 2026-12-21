@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, createApi, errorText } from './api'
+import {
+  buildBrowserBookmarkTree,
+  collectBookmarkLinks,
+  countBookmarkFolders,
+  folderSelectionState,
+  indexFolderLinks,
+} from './bookmarks'
 import { parseHomeCache } from './cache'
 import {
   isEmptyAddDraft,
@@ -407,6 +414,100 @@ describe('isSavableUrl', () => {
   })
 })
 
+describe('浏览器书签树', () => {
+  const tree = buildBrowserBookmarkTree([
+    {
+      id: '0',
+      title: '',
+      children: [
+        {
+          id: '1',
+          title: '书签栏',
+          children: [
+            { id: 'l1', title: '  GitHub  ', url: 'https://github.com' },
+            { id: 'l2', title: '', url: 'https://www.example.com/path' },
+            { id: 'l3', title: '内部页', url: 'chrome://extensions' },
+            {
+              id: '2',
+              title: '开发',
+              children: [
+                { id: 'l4', title: '长标题'.repeat(60), url: 'https://developer.mozilla.org' },
+                { id: 'l5', title: '脚本', url: 'javascript:alert(1)' },
+              ],
+            },
+            {
+              id: '3',
+              title: '空目录',
+              children: [{ id: 'l6', title: '本地', url: 'file:///tmp/a' }],
+            },
+          ],
+        },
+      ],
+    },
+  ])
+
+  it('展开匿名根节点并过滤无效链接与空目录', () => {
+    expect(tree).toEqual({
+      kind: 'folder',
+      id: 'browser-bookmarks',
+      name: '浏览器书签',
+      children: [
+        {
+          kind: 'folder',
+          id: '1',
+          name: '书签栏',
+          children: [
+            { kind: 'link', id: 'l1', title: 'GitHub', url: 'https://github.com' },
+            { kind: 'link', id: 'l2', title: 'example.com', url: 'https://www.example.com/path' },
+            {
+              kind: 'folder',
+              id: '2',
+              name: '开发',
+              children: [
+                {
+                  kind: 'link',
+                  id: 'l4',
+                  title: '长标题'.repeat(43).slice(0, 128),
+                  url: 'https://developer.mozilla.org',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+  })
+
+  it('补全可导入链接并建立目录链接索引', () => {
+    expect(tree).not.toBeNull()
+    const links = collectBookmarkLinks(tree!)
+    expect(links.map(link => link.id)).toEqual(['l1', 'l2', 'l4'])
+    expect(Array.from(links[2]!.title)).toHaveLength(128)
+    expect(countBookmarkFolders(tree!)).toBe(2)
+
+    const index = indexFolderLinks(tree!)
+    expect(index.get('1')).toEqual(['l1', 'l2', 'l4'])
+    expect(index.get('2')).toEqual(['l4'])
+    expect(index.has('3')).toBe(false)
+  })
+
+  it('目录勾选态区分全选、部分选中与未选中', () => {
+    const ids = ['a', 'b']
+    expect(folderSelectionState(ids, new Set())).toBe(false)
+    expect(folderSelectionState(ids, new Set(['a']))).toBe('indeterminate')
+    expect(folderSelectionState(ids, new Set(['a', 'b']))).toBe(true)
+    expect(folderSelectionState([], new Set(['a']))).toBe(false)
+  })
+
+  it('没有可导入链接时返回空', () => {
+    expect(
+      buildBrowserBookmarkTree([
+        { id: 'root', title: '', children: [{ id: 'x', title: '扩展页', url: 'about:blank' }] },
+      ]),
+    ).toBeNull()
+  })
+})
+
 describe('titleFromUrl', () => {
   it('取域名并去掉 www 前缀', () => {
     expect(titleFromUrl('https://www.github.com/foo/bar')).toBe('github.com')
@@ -505,6 +606,28 @@ describe('createApi', () => {
       categoryId: 2,
       title: '示例',
       url: 'https://example.com',
+    })
+  })
+
+  it('批量创建链接时提交分类与链接列表', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({ createdCount: 2, skippedCount: 1 }))
+    const api = createApi({ baseUrl: 'https://a.com', token: 'secret', fetchImpl })
+
+    await expect(
+      api.batchCreateLinks(3, [
+        { title: 'GitHub', url: 'https://github.com' },
+        { title: 'MDN', url: 'https://developer.mozilla.org' },
+      ]),
+    ).resolves.toEqual({ createdCount: 2, skippedCount: 1 })
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('https://a.com/api/links/batch-create')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(String(init.body))).toEqual({
+      categoryId: 3,
+      links: [
+        { title: 'GitHub', url: 'https://github.com' },
+        { title: 'MDN', url: 'https://developer.mozilla.org' },
+      ],
     })
   })
 

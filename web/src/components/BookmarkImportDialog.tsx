@@ -284,6 +284,10 @@ export function BookmarkImportForm({
 
   return (
     <form onSubmit={handleSubmit} className='space-y-4 pt-1'>
+      <p className='rounded-lg bg-zinc-50 px-3 py-2 text-[11px] leading-5 text-muted-foreground dark:bg-zinc-900/60'>
+        使用 NextNav 收藏助手扩展可直接读取当前浏览器书签，无需导出文件。
+      </p>
+
       <input
         id='bookmark-import-file'
         ref={fileInputRef}

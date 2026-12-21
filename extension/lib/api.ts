@@ -1,5 +1,13 @@
 import { normalizeBaseUrl } from './settings'
-import type { CreateLinkInput, HomeResponse, LinkDTO, MeResponse, MetaResult } from './types'
+import type {
+  BatchCreateLinkInput,
+  BatchCreateLinkResult,
+  CreateLinkInput,
+  HomeResponse,
+  LinkDTO,
+  MeResponse,
+  MetaResult,
+} from './types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -87,6 +95,11 @@ export function createApi(config: ApiConfig) {
     home: () => request<HomeResponse>('/api/home'),
     createLink: (body: CreateLinkInput) =>
       request<LinkDTO>('/api/links', { method: 'POST', body }),
+    batchCreateLinks: (categoryId: number, links: BatchCreateLinkInput[]) =>
+      request<BatchCreateLinkResult>('/api/links/batch-create', {
+        method: 'POST',
+        body: { categoryId, links },
+      }),
     fetchMeta: (url: string) =>
       request<MetaResult>('/api/meta', { method: 'POST', body: { url } }),
     updateLink: (

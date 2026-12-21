@@ -1,4 +1,4 @@
-import { Home, PlusCircle, Settings, type LucideIcon } from 'lucide-react'
+import { FolderInput, Home, PlusCircle, Settings, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { browser } from 'wxt/browser'
 import { SettingsPanel } from '../../components/SettingsPanel'
@@ -10,13 +10,15 @@ import { readActiveTab, readHomeCache, readSettings, writeActiveTab, writeHomeCa
 import type { GroupDTO, HomeResponse } from '../../lib/types'
 import { AddTab } from './tabs/AddTab'
 import { HomeTab } from './tabs/HomeTab'
+import { ImportTab } from './tabs/ImportTab'
 
-type TabKey = 'home' | 'add' | 'settings'
+type TabKey = 'home' | 'add' | 'import' | 'settings'
 type Status = 'loading' | 'unconfigured' | 'ready' | 'error'
 
 const TABS: Array<{ key: TabKey; label: string; icon: LucideIcon }> = [
   { key: 'home', label: '首页', icon: Home },
   { key: 'add', label: '添加链接', icon: PlusCircle },
+  { key: 'import', label: '导入书签', icon: FolderInput },
   { key: 'settings', label: '设置', icon: Settings },
 ]
 
@@ -167,6 +169,17 @@ export function App() {
           </div>
         ) : null}
 
+        {visited.includes('import') ? (
+          <div className={tab === 'import' ? undefined : 'hidden'}>
+            <ImportTab
+              settings={settings}
+              groups={groups}
+              onSaved={refresh}
+              onConfigure={() => selectTab('settings')}
+            />
+          </div>
+        ) : null}
+
         {visited.includes('settings') ? (
           <div className={tab === 'settings' ? undefined : 'hidden'}>
             <SettingsPanel onSaved={handleSettingsSaved} />
@@ -174,7 +187,7 @@ export function App() {
         ) : null}
       </main>
 
-      <nav className='grid shrink-0 grid-cols-3 border-t border-border bg-background'>
+      <nav className='grid shrink-0 grid-cols-4 border-t border-border bg-background'>
         {TABS.map(item => {
           const Icon = item.icon
           const active = item.key === tab
