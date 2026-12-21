@@ -895,6 +895,83 @@ func TestBatchOperations(t *testing.T) {
 	}
 }
 
+func TestBatchCreateLinksAPI(t *testing.T) {
+	api, h := newTestAPI(t)
+	cookie := setupAdmin(t, api, false)
+
+	rec := do(t, h, "POST", "/api/categories", reqOpts{
+		cookie: cookie, origin: "http://example.com",
+		body: map[string]any{"name": "书签"},
+	})
+	catID := decode[struct{ ID int64 }](t, rec).ID
+
+	rec = do(t, h, "POST", "/api/links", reqOpts{
+		cookie: cookie, origin: "http://example.com",
+		body: map[string]any{
+			"categoryId": catID,
+			"title":      "已有站点",
+			"url":        "https://existing.example.com",
+		},
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create existing link: %d %s", rec.Code, rec.Body)
+	}
+
+	rec = do(t, h, "POST", "/api/links/batch-create", reqOpts{
+		cookie: cookie, origin: "http://example.com",
+		body: map[string]any{
+			"categoryId": catID,
+			"links": []map[string]string{
+				{"title": "重复站点", "url": "https://existing.example.com"},
+				{"title": "", "url": "https://one.example.com"},
+				{"title": "重复新增", "url": "https://one.example.com"},
+				{"title": "第二个", "url": "https://two.example.com"},
+			},
+		},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("batch create failed: %d %s", rec.Code, rec.Body)
+	}
+	result := decode[service.BatchCreateLinkResult](t, rec)
+	if result.CreatedCount != 2 || result.SkippedCount != 2 {
+		t.Fatalf("result = %+v, want created 2 skipped 2", result)
+	}
+
+	rec = do(t, h, "GET", "/api/admin/links", reqOpts{cookie: cookie})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list links: %d %s", rec.Code, rec.Body)
+	}
+	links := decode[struct{ Items []service.LinkDTO }](t, rec).Items
+	foundFallbackTitle := false
+	for _, link := range links {
+		if link.URL == "https://one.example.com" {
+			if link.Title != "one.example.com" {
+				t.Fatalf("fallback title = %q, want one.example.com", link.Title)
+			}
+			foundFallbackTitle = true
+		}
+	}
+	if !foundFallbackTitle {
+		t.Fatal("missing imported link with fallback title")
+	}
+
+	rec = do(t, h, "POST", "/api/links/batch-create", reqOpts{
+		cookie: cookie, origin: "http://example.com",
+		body: map[string]any{
+			"categoryId": catID,
+			"links": []map[string]string{
+				{"title": "无效", "url": "javascript:alert(1)"},
+			},
+		},
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid url status = %d, want 400", rec.Code)
+	}
+	if field := decode[httpx.ErrorBody](t, rec).Error.Field; field != "links" {
+		t.Fatalf("invalid url field = %q, want links", field)
+	}
+}
+
 func TestTokensAndBearerAuth(t *testing.T) {
 	api, h := newTestAPI(t)
 	cookie := setupAdmin(t, api, false)

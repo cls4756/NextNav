@@ -14,6 +14,7 @@ import {
   FolderInput,
   Activity,
   RefreshCw,
+  Upload,
 } from 'lucide-react'
 import { useAdminCategories, useAdminLinks, useInvalidateNavigationData, useCheckStatus } from '@/lib/query'
 import { api, type LinkDTO } from '@/lib/api'
@@ -42,6 +43,7 @@ import {
 import { SiteIcon } from '@/components/SiteIcon'
 import { TablePagination } from '@/components/admin/TablePagination'
 import { LinkDialog } from '@/components/LinkDialog'
+import { BookmarkImportDialog } from '@/components/BookmarkImportDialog'
 import { CategoryTreeSelect } from '@/components/CategoryTreeSelect'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DataTableColumnHeader } from '@/components/admin/DataTableColumnHeader'
@@ -71,6 +73,7 @@ export function AdminLinksPage() {
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editingLink, setEditingLink] = useState<LinkWithMeta | null>(null)
+  const [importOpen, setImportOpen] = useState(false)
 
   const [deleteItem, setDeleteItem] = useState<LinkWithMeta | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -267,7 +270,7 @@ export function AdminLinksPage() {
     <div className='space-y-4'>
       <div className='flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between'>
         <h1 className='text-2xl font-bold tracking-tight'>链接管理</h1>
-        <div className='flex items-center gap-2'>
+        <div className='flex flex-wrap items-center gap-2'>
           {checkStatus?.running ? (
             <div className='flex items-center gap-2 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-600 dark:text-amber-400'>
               <RefreshCw className='size-3.5 animate-spin' />
@@ -285,6 +288,16 @@ export function AdminLinksPage() {
               <span>{isStartingCheck ? '正在启动...' : '检测全站健康'}</span>
             </Button>
           )}
+
+          <Button
+            variant='outline'
+            size='sm'
+            className='gap-1.5'
+            onClick={() => setImportOpen(true)}
+          >
+            <Upload className='size-4' />
+            <span>导入书签</span>
+          </Button>
 
           <Button size='sm' className='gap-1.5' onClick={openCreate}>
             <Plus className='size-4' />
@@ -607,6 +620,13 @@ export function AdminLinksPage() {
         open={modalOpen}
         onOpenChange={setModalOpen}
         link={editingLink}
+        categories={categoryTree}
+        onSuccess={invalidate}
+      />
+
+      <BookmarkImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
         categories={categoryTree}
         onSuccess={invalidate}
       />

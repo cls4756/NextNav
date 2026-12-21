@@ -40,12 +40,15 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/api/links` | 新建链接 |
+| POST | `/api/links/batch-create` | 批量新建链接 |
 | PATCH / DELETE | `/api/links/{id}` | 修改 / 删除链接 |
 | POST | `/api/links/batch-delete` | 批量删除 |
 | POST | `/api/links/batch-move` | 批量移动分类 |
 | POST | `/api/links/reorder` | 保存同分类链接顺序 |
 | POST / DELETE | `/api/links/{id}/icon` | 设置 / 清除图标 |
 | POST | `/api/meta` | 抓取链接元数据 |
+
+`/api/links/batch-create` 接收 `categoryId` 与 `links`（每项包含 `title`、`url`），返回 `createdCount` 与 `skippedCount`；同分类下已有或重复的链接自动跳过。
 
 `/api/links/reorder` 接收 `categoryId` 和按显示顺序排列的完整链接 `ids`，成功返回 204；重复、遗漏或跨分类 ID 返回 409，原顺序不变。
 

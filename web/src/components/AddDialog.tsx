@@ -8,9 +8,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { LinkForm } from '@/components/LinkDialog'
+import { BookmarkImportForm } from '@/components/BookmarkImportDialog'
 import { CategoryForm } from '@/components/admin/CategoryDialog'
 
-type AddTab = 'link' | 'category'
+type AddTab = 'link' | 'import' | 'category'
 
 interface AddDialogProps {
   open: boolean
@@ -23,10 +24,11 @@ interface AddDialogProps {
 
 const TABS: { value: AddTab; label: string }[] = [
   { value: 'link', label: '链接' },
+  { value: 'import', label: '导入' },
   { value: 'category', label: '分类' },
 ]
 
-// 统一的新建入口：默认停在链接页签，可切换到分类。
+// 统一的新建入口：默认停在链接页签，可切换到书签导入或分类。
 export function AddDialog({
   open,
   onOpenChange,
@@ -45,7 +47,12 @@ export function AddDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className='max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg'>
+      <DialogContent
+        className={cn(
+          'max-h-[calc(100dvh-2rem)] overflow-y-auto',
+          tab === 'import' ? 'sm:max-w-2xl' : 'sm:max-w-lg',
+        )}
+      >
         <DialogHeader>
           <DialogTitle>新建</DialogTitle>
         </DialogHeader>
@@ -78,6 +85,14 @@ export function AddDialog({
           <LinkForm
             categories={categories}
             faviconServiceUrl={faviconServiceUrl}
+            onSuccess={onSuccess}
+            onClose={close}
+          />
+        </div>
+
+        <div role='tabpanel' className={tab === 'import' ? '' : 'hidden'}>
+          <BookmarkImportForm
+            categories={categories}
             onSuccess={onSuccess}
             onClose={close}
           />

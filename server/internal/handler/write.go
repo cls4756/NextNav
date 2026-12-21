@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -16,12 +17,27 @@ import (
 // maxBackupImportBytes 是备份导入请求体上限，容纳含大量链接与描述的完整备份。
 const maxBackupImportBytes = 64 << 20
 
+// maxBatchCreateLinkBytes 是批量建链请求体上限，容纳浏览器书签目录中的大量链接。
+const maxBatchCreateLinkBytes = 8 << 20
+
+// maxBatchCreateLinks 限制单次批量导入的链接数量。
+const maxBatchCreateLinks = 5000
+
 func validURL(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
 		return false
 	}
 	return u.Scheme == "http" || u.Scheme == "https"
+}
+
+func normalizeLinkTitle(title, rawURL string) string {
+	title = strings.TrimSpace(title)
+	if title != "" {
+		return title
+	}
+	u, _ := url.Parse(rawURL)
+	return strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
 }
 
 // --- links ---
@@ -47,15 +63,11 @@ func (a *API) CreateLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.URL = strings.TrimSpace(req.URL)
-	req.Title = strings.TrimSpace(req.Title)
 	if !validURL(req.URL) {
 		httpx.FailField(w, http.StatusBadRequest, "invalid_url", "URL 必须是 http 或 https 地址", "url")
 		return
 	}
-	if req.Title == "" {
-		u, _ := url.Parse(req.URL)
-		req.Title = strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
-	}
+	req.Title = normalizeLinkTitle(req.Title, req.URL)
 	if len([]rune(req.Title)) > 128 {
 		httpx.FailField(w, http.StatusBadRequest, "invalid_name", "标题最多 128 个字符", "title")
 		return
@@ -503,6 +515,60 @@ func (a *API) UpdateAccount(w http.ResponseWriter, r *http.Request) {
 }
 
 // --- batch operations ---
+
+func (a *API) BatchCreateLinks(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		CategoryID int64 `json:"categoryId"`
+		Links      []struct {
+			Title string `json:"title"`
+			URL   string `json:"url"`
+		} `json:"links"`
+	}
+	if err := httpx.DecodeJSONWithLimit(r, &req, maxBatchCreateLinkBytes); err != nil {
+		httpx.Fail(w, http.StatusBadRequest, "bad_request", "请求格式不正确或超过 "+formatMegabytes(maxBatchCreateLinkBytes))
+		return
+	}
+	if req.CategoryID <= 0 {
+		httpx.FailField(w, http.StatusBadRequest, "bad_request", "分类不存在", "categoryId")
+		return
+	}
+	if len(req.Links) == 0 {
+		httpx.FailField(w, http.StatusBadRequest, "bad_request", "请选择至少一条链接", "links")
+		return
+	}
+	if len(req.Links) > maxBatchCreateLinks {
+		httpx.FailField(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("单次最多导入 %d 条链接", maxBatchCreateLinks), "links")
+		return
+	}
+
+	inputs := make([]service.BatchCreateLinkInput, len(req.Links))
+	for i, item := range req.Links {
+		linkURL := strings.TrimSpace(item.URL)
+		if !validURL(linkURL) {
+			httpx.FailField(w, http.StatusBadRequest, "invalid_url", fmt.Sprintf("第 %d 条链接地址无效", i+1), "links")
+			return
+		}
+		title := normalizeLinkTitle(item.Title, linkURL)
+		if len([]rune(title)) > 128 {
+			httpx.FailField(w, http.StatusBadRequest, "invalid_name", fmt.Sprintf("第 %d 条链接标题超过 128 个字符", i+1), "links")
+			return
+		}
+		inputs[i] = service.BatchCreateLinkInput{Title: title, URL: linkURL}
+	}
+
+	res, err := a.Service.BatchCreateLinks(req.CategoryID, inputs)
+	if errors.Is(err, service.ErrNotFound) {
+		httpx.FailField(w, http.StatusBadRequest, "bad_request", "分类不存在", "categoryId")
+		return
+	}
+	if err != nil {
+		slogx.Error("批量创建链接失败", "categoryId", req.CategoryID, "err", err)
+		httpx.Fail(w, http.StatusInternalServerError, "internal", "批量导入失败")
+		return
+	}
+	slogx.Debug("批量创建链接成功", "categoryId", req.CategoryID, "createdCount", res.CreatedCount, "skippedCount", res.SkippedCount)
+	httpx.JSON(w, http.StatusOK, res)
+}
 
 func (a *API) BatchDeleteLinks(w http.ResponseWriter, r *http.Request) {
 	var req struct {

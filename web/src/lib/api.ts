@@ -23,6 +23,11 @@ export interface LinkDTO {
   lastCheckedAt: number | null
 }
 
+export interface BatchCreateLinkResult {
+  createdCount: number
+  skippedCount: number
+}
+
 export interface CategoryDTO {
   id: number
   name: string
@@ -390,6 +395,12 @@ export const api = {
     openInNewTab?: boolean | null
     skipCheck?: boolean
   }) => request<LinkDTO>('/api/links', { method: 'POST', ...json(body) }),
+
+  batchCreateLinks: (categoryId: number, links: { title: string; url: string }[]) =>
+    request<BatchCreateLinkResult>('/api/links/batch-create', {
+      method: 'POST',
+      ...json({ categoryId, links }),
+    }),
 
   updateLink: (id: number, body: Record<string, unknown>) =>
     request<LinkDTO>(`/api/links/${id}`, { method: 'PATCH', ...json(body) }),

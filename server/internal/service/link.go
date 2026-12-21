@@ -22,6 +22,16 @@ type CreateLinkInput struct {
 	SkipCheck    bool
 }
 
+type BatchCreateLinkInput struct {
+	Title string
+	URL   string
+}
+
+type BatchCreateLinkResult struct {
+	CreatedCount int `json:"createdCount"`
+	SkippedCount int `json:"skippedCount"`
+}
+
 type UpdateLinkInput struct {
 	CategoryID      *int64
 	Title           *string
@@ -344,6 +354,45 @@ func (s *Service) BatchDeleteLinks(ids []int64) (int64, error) {
 		s.CleanupIconIfUnreferenced(p)
 	}
 	return n, nil
+}
+
+func (s *Service) BatchCreateLinks(categoryID int64, inputs []BatchCreateLinkInput) (*BatchCreateLinkResult, error) {
+	if _, err := s.store.GetCategory(categoryID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+
+	result := &BatchCreateLinkResult{}
+	seen := make(map[string]struct{}, len(inputs))
+	for _, input := range inputs {
+		linkURL := strings.TrimSpace(input.URL)
+		if linkURL == "" {
+			result.SkippedCount++
+			continue
+		}
+		if _, exists := seen[linkURL]; exists {
+			result.SkippedCount++
+			continue
+		}
+		seen[linkURL] = struct{}{}
+
+		_, err := s.CreateLink(CreateLinkInput{
+			CategoryID: categoryID,
+			Title:      input.Title,
+			URL:        linkURL,
+		})
+		if errors.Is(err, ErrDuplicateLink) {
+			result.SkippedCount++
+			continue
+		}
+		if err != nil {
+			return result, err
+		}
+		result.CreatedCount++
+	}
+	return result, nil
 }
 
 func (s *Service) BatchMoveLinks(ids []int64, targetCategoryID int64) (int64, error) {

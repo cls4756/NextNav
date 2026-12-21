@@ -344,6 +344,48 @@ func TestLinkBusinessRules(t *testing.T) {
 
 }
 
+func TestBatchCreateLinksSkipsDuplicates(t *testing.T) {
+	svc, _ := newTestService(t)
+	catID, err := svc.CreateCategory(service.CreateCategoryInput{Name: "书签导入"})
+	if err != nil {
+		t.Fatalf("create category: %v", err)
+	}
+	if _, err := svc.CreateLink(service.CreateLinkInput{
+		CategoryID: catID,
+		Title:      "已有",
+		URL:        "https://existing.example.com",
+	}); err != nil {
+		t.Fatalf("create existing link: %v", err)
+	}
+
+	res, err := svc.BatchCreateLinks(catID, []service.BatchCreateLinkInput{
+		{Title: "已有", URL: "https://existing.example.com"},
+		{Title: "新增一", URL: "https://one.example.com"},
+		{Title: "重复新增", URL: "https://one.example.com"},
+		{Title: "新增二", URL: "https://two.example.com"},
+	})
+	if err != nil {
+		t.Fatalf("batch create links: %v", err)
+	}
+	if res.CreatedCount != 2 || res.SkippedCount != 2 {
+		t.Fatalf("result = %+v, want created 2 skipped 2", res)
+	}
+
+	links, err := svc.ListAdminLinks()
+	if err != nil {
+		t.Fatalf("list links: %v", err)
+	}
+	if len(links) != 3 {
+		t.Fatalf("link count = %d, want 3", len(links))
+	}
+
+	if _, err := svc.BatchCreateLinks(999999, []service.BatchCreateLinkInput{
+		{Title: "不存在分类", URL: "https://missing.example.com"},
+	}); !errors.Is(err, service.ErrNotFound) {
+		t.Fatalf("missing category err = %v, want ErrNotFound", err)
+	}
+}
+
 func TestLinkIconRules(t *testing.T) {
 	svc, st := newTestService(t)
 

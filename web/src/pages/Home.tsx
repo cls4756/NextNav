@@ -643,9 +643,8 @@ export function HomePage() {
   const tileGrid = `${mobileTileGridClass(mobileDisplay.tileColumns)} gap-x-1 gap-y-2`
   // 移动端搜索栏受全站开关与移动端开关共同控制。
   const mobileSearchVisible = searchEnabled && mobileDisplay.searchEnabled
-  // 品牌下方与顶部无品牌均让顶栏退场，搜索栏落到内容区。
-  const detachedSearch = tileMode && mobileSearchVisible && mobileDisplay.searchPosition !== 'top'
-  const heroSearch = detachedSearch && mobileDisplay.searchPosition === 'hero'
+  const heroSearch = tileMode && mobileSearchVisible && mobileDisplay.searchPosition === 'hero'
+  const mobileTopSpacing = tileMode && mobileSearchVisible && mobileDisplay.searchPosition !== 'top'
 
   return (
     <div
@@ -828,34 +827,9 @@ export function HomePage() {
       )}
 
       <main className={`min-h-screen flex flex-col ${sidebarWidth.main} transition-all`}>
-        {!detachedSearch && (
-          <div className='sticky top-0 z-30 flex h-14 items-center justify-between border-b border-zinc-200/80 bg-white/90 px-4 backdrop-blur-md dark:border-zinc-800/80 dark:bg-[#15171a]/90 md:hidden'>
-            {tileMode ? (
-              <div className='size-9' />
-            ) : (
-              <button
-                type='button'
-                onClick={() => setSidebarOpen(true)}
-                className='rounded-lg p-2 text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'
-                aria-label='打开分类侧边栏'
-              >
-                <Menu className='size-5' />
-              </button>
-            )}
-            <span
-              className={`min-w-0 truncate font-bold text-zinc-900 dark:text-zinc-100 ${
-                data.site.logoMode === 'text_only' ? 'text-lg' : ''
-              }`}
-            >
-              {data.site.logoText || 'NextNav'}
-            </span>
-            <div className='w-8 shrink-0' />
-          </div>
-        )}
-
         <div
           className={`w-full ${CONTENT_WIDTH[appearance?.contentWidth ?? data.site.contentWidth] ?? CONTENT_WIDTH.normal} mx-auto px-6 sm:px-10 lg:px-12 space-y-10 ${
-            detachedSearch ? 'pt-12 pb-8' : 'py-8'
+            mobileTopSpacing ? 'pt-12 pb-8' : 'py-8'
           }`}
         >
           {heroSearch && (
@@ -1252,6 +1226,18 @@ export function HomePage() {
           )}
         </div>
       </main>
+
+      {!tileMode && (
+        <button
+          type='button'
+          onClick={() => setSidebarOpen(true)}
+          className='fixed bottom-6 left-6 z-30 flex size-11 items-center justify-center rounded-full border border-black/[0.06] bg-white/95 text-zinc-600 shadow-lg backdrop-blur-md transition hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/[0.08] dark:bg-[#181a1f]/95 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white md:hidden'
+          title='打开分类侧边栏'
+          aria-label='打开分类侧边栏'
+        >
+          <Menu className='size-5' />
+        </button>
+      )}
 
       <div className='fixed right-6 bottom-6 z-40 flex flex-col items-center gap-2 select-none'>
         <div className='flex flex-col items-center gap-1.5 rounded-2xl border border-black/[0.06] bg-white/95 p-1.5 shadow-xl backdrop-blur-md dark:border-white/[0.08] dark:bg-[#181a1f]/95'>

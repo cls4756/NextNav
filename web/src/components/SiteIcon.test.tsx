@@ -8,8 +8,10 @@ import { SiteBrand } from './SiteBrand'
 import { LinkForm } from './LinkDialog'
 import { LinkCard } from './LinkCard'
 import { CategoryContextMenu } from './CategoryContextMenu'
+import { BookmarkImportForm } from './BookmarkImportDialog'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { api, type LinkDTO } from '@/lib/api'
+import { collectBookmarkLinks, countBookmarkFolders, parseBookmarkHTML } from '@/lib/bookmarks'
 
 const { cachedImages, failedImages } = vi.hoisted(() => ({
   cachedImages: new Set<string>(),
@@ -410,5 +412,83 @@ describe('移动端长按菜单', () => {
 
     fireEvent.click(trigger)
     expect(onClick).toHaveBeenCalledOnce()
+  })
+})
+
+const BOOKMARK_HTML = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<DL><p>
+  <DT><H3>工作</H3>
+  <DL><p>
+    <DT><A HREF="https://a.example.com/path?x=1&amp;y=2">A &amp; B</A>
+    <DT><H3>资料</H3>
+    <DD>目录说明
+    <DL><p>
+      <DT><A HREF="https://b.example.com">B</A>
+      <DT><A HREF="javascript:alert(1)">脚本</A>
+    </DL><p>
+  </DL><p>
+  <DT><A HREF="https://root.example.com">根链接</A>
+</DL><p>`
+
+describe('浏览器书签解析', () => {
+  it('解析嵌套目录并过滤非 HTTP 链接', () => {
+    const root = parseBookmarkHTML(BOOKMARK_HTML)
+    const folder = root.children[0]
+    expect(folder.kind).toBe('folder')
+    expect(countBookmarkFolders(root)).toBe(2)
+
+    const links = collectBookmarkLinks(root)
+    expect(links.map((link) => link.title)).toEqual(['A & B', 'B', '根链接'])
+    expect(links[0].url).toBe('https://a.example.com/path?x=1&y=2')
+  })
+})
+
+describe('书签导入表单', () => {
+  beforeEach(() => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    })
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('按目录勾选链接后提交批量导入', async () => {
+    const batchCreate = vi.spyOn(api, 'batchCreateLinks').mockResolvedValue({
+      createdCount: 2,
+      skippedCount: 0,
+    })
+    const onSuccess = vi.fn()
+    const onClose = vi.fn()
+    const { container } = render(
+      <BookmarkImportForm
+        categories={[{ id: 1, name: '收藏夹' }]}
+        onSuccess={onSuccess}
+        onClose={onClose}
+      />,
+    )
+
+    const file = new File([BOOKMARK_HTML], 'bookmarks.html', { type: 'text/html' })
+    Object.defineProperty(file, 'text', { value: () => Promise.resolve(BOOKMARK_HTML) })
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [file] } })
+
+    await waitFor(() => expect(screen.getByText('bookmarks.html')).toBeTruthy())
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择目录 工作' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择链接 根链接' }))
+    fireEvent.click(screen.getByRole('button', { name: '导入 3 条' }))
+
+    await waitFor(() => expect(batchCreate).toHaveBeenCalledWith(1, [
+      { title: 'A & B', url: 'https://a.example.com/path?x=1&y=2' },
+      { title: 'B', url: 'https://b.example.com' },
+      { title: '根链接', url: 'https://root.example.com' },
+    ]))
+    expect(onSuccess).toHaveBeenCalledOnce()
+    expect(onClose).toHaveBeenCalledOnce()
   })
 })
